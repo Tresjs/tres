@@ -52,6 +52,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       pkgVersion: pkg.version,
+      siteUrl: 'https://rapier.tresjs.org',
     },
   },
 
