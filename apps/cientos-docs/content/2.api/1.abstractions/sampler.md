@@ -53,18 +53,31 @@ import { TresCanvas } from '@tresjs/core'
 
 A hook to obtain the result of the <Sampler /> as a buffer. Useful for driving anything other than InstancedMesh via the Sampler.
 
-```vue{2,10}
+It takes a single options object with the same fields as the `<Sampler />` props. `count` defaults to 16 when omitted.
+
+- To re-sample when `mesh`, `count`, `instanceMesh` or `weight` change after setup, pass a `shallowReactive` object and assign the new values on it.
+- A plain object is read at setup only: use it for values that are already set and never change.
+- `transform` is always read once, at setup.
+- Avoid `reactive`, which would deep-proxy the Three.js objects.
+
+```vue{2,9,16}
 <script setup lang="ts">
 import { OrbitControls, useSurfaceSampler } from '@tresjs/cientos'
+import type { SurfaceSamplerOptions } from '@tresjs/cientos'
 import { TresCanvas } from '@tresjs/core'
-import { ref, watch } from 'vue'
+import { ref, shallowReactive, watchEffect } from 'vue'
 
 const torusRef = ref()
 const instancesRef = ref()
 
-watch(torusRef, (value) => {
-  useSurfaceSampler(value, 50, instancesRef.value, 'color')
+const samplerOptions = shallowReactive<SurfaceSamplerOptions>({ count: 50, weight: 'color' })
+
+watchEffect(() => {
+  samplerOptions.mesh = torusRef.value
+  samplerOptions.instanceMesh = instancesRef.value
 })
+
+const { buffer } = useSurfaceSampler(samplerOptions)
 </script>
 
 <template>
