@@ -49,6 +49,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       pkgVersion: pkg.version,
+      siteUrl: 'https://post-processing.tresjs.org',
     },
   },
 
