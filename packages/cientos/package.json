@@ -57,7 +57,8 @@
     "build": "tsdown && node ./scripts/check-entries.mjs",
     "build:analyze": "ANALYZE=true tsdown",
     "lint": "eslint .",
-    "test:ci": "node --test ../../tools/guards/entry-graph.test.mjs",
+    "test": "vitest",
+    "test:ci": "vitest run && node --test ../../tools/guards/entry-graph.test.mjs",
     "typecheck": "vue-tsc --noEmit",
     "lint:fix": "eslint . --fix"
   },
@@ -98,6 +99,7 @@
     "vite-plugin-dts": "catalog:vite",
     "vite-plugin-glsl": "catalog:vite",
     "vite-svg-loader": "catalog:",
+    "vitest": "catalog:testing",
     "vue": "catalog:vue",
     "vue-tsc": "catalog:typescript"
   },
