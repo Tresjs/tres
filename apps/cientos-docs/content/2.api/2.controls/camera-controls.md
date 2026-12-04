@@ -10,7 +10,7 @@ description: Is similar to OrbitControls yet supports smooth transitions and mor
 
 [CameraControls](https://github.com/yomotsu/camera-controls) is a camera controller similar to [OrbitControls](/api/controls/orbit-controls) yet supports smooth transitions and more features.
 
-However, it is thirty party library for ThreeJS. So to use it you would need to install and import using [npm](https://www.npmjs.com/package/camera-controls).
+It is a third-party library for Three.js. [`camera-controls`](https://www.npmjs.com/package/camera-controls) ships as a dependency of `@tresjs/cientos`, so there is nothing extra to install.
 
 ## Usage
 
@@ -38,8 +38,6 @@ Is really important that the Perspective camera is set first in the canvas. Othe
 
 ## Props
 
-Certainly! Here's the properties of the object in raw markdown table format:
-
 | Prop                      | Description                                                                                                                                                                               | Default                                                   |
 | :------------------------ |:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| --------------------------------------------------------- |
 | **makeDefault**           | Whether to make this the default controls.                                                                                                                                                | `false`                                                   |
@@ -64,8 +62,8 @@ Certainly! Here's the properties of the object in raw markdown table format:
 | **dollyDragInverted**     | `true` to invert direction when dollying or zooming via drag.                                                                                                                             | `false`                                                   |
 | **truckSpeed**            | Speed of drag for truck and pedestal.                                                                                                                                                     | `2.0`                                                     |
 | **dollyToCursor**         | `true` to enable Dolly-in to the mouse cursor coords.                                                                                                                                     | `false`                                                   |
-| **dragToOffset**          | Whether to drag to offset.                                                                                                                                                                | `false`                                                   |
-| **verticalDragToForward** | The same as `.screenSpacePanning` in Three.js's OrbitControls.                                                                                                                            | `false`                                                   |
+| **dragToOffset**          | Has no effect in `camera-controls` v3. To drag the focal offset, assign the `OFFSET` / `TOUCH_OFFSET` action in `mouseButtons` / `touches`.                                                | `false`                                                   |
+| **verticalDragToForward** | Removed in `camera-controls` v3. Assign the `SCREEN_PAN` / `TOUCH_SCREEN_PAN` action in `mouseButtons` / `touches` instead.                                                               | `false`                                                   |
 | **boundaryFriction**      | Friction ratio of the boundary.                                                                                                                                                           | `0.0`                                                     |
 | **restThreshold**         | Controls how soon the `rest` event fires as the camera slows.                                                                                                                             | `0.01`                                                    |
 | **colliderMeshes**        | An array of Meshes to collide with the camera. Be aware colliderMeshes may decrease performance. The collision test uses 4 raycasters from the camera since the near plane has 4 corners. | `[]`                                                      |
@@ -95,10 +93,10 @@ import { BaseCameraControls, CameraControls } from '@tresjs/cientos'
 
 | Button to assign        | Options                                                        | Default                                                         |
 | ----------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
-| `mouseButtons.left`     | `ROTATE` \| `TRUCK` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `ROTATE`                                                        |
-| `mouseButtons.right`    | `ROTATE` \| `TRUCK` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `TRUCK`                                                         |
-| `mouseButtons.wheel` ¹  | `ROTATE` \| `TRUCK` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `DOLLY` for Perspective camera, `ZOOM` for Orthographic camera. |
-| `mouseButtons.middle` ² | `ROTATE` \| `TRUCK` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `DOLLY`                                                         |
+| `mouseButtons.left`     | `ROTATE` \| `TRUCK` \| `SCREEN_PAN` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `ROTATE`                                                        |
+| `mouseButtons.right`    | `ROTATE` \| `TRUCK` \| `SCREEN_PAN` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `TRUCK`                                                         |
+| `mouseButtons.wheel` ¹  | `ROTATE` \| `TRUCK` \| `SCREEN_PAN` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `DOLLY` for Perspective camera, `ZOOM` for Orthographic camera. |
+| `mouseButtons.middle` ² | `ROTATE` \| `TRUCK` \| `SCREEN_PAN` \| `OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE` | `DOLLY`                                                         |
 
 1. Mouse wheel event for scroll "up/down", on mac "up/down/left/right".
 2. Mouse wheel "button" click event.
@@ -107,9 +105,9 @@ import { BaseCameraControls, CameraControls } from '@tresjs/cientos'
 
 | Fingers to assign | Options                                                                                                                                                                                                                                 | Default                                                                                |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `touches.one`     | `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE`                                                                                                                                                        | `TOUCH_ROTATE`                                                                         |
-| `touches.two`     | `TOUCH_DOLLY_TRUCK` \| `TOUCH_DOLLY_OFFSET` \| `TOUCH_DOLLY_ROTATE` \| `TOUCH_ZOOM_TRUCK` \| `TOUCH_ZOOM_OFFSET` \| `TOUCH_ZOOM_ROTATE` \| `TOUCH_DOLLY` \| `TOUCH_ZOOM` \| `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_OFFSET` \| `NONE` | `TOUCH_DOLLY_TRUCK` for Perspective camera, `TOUCH_ZOOM_TRUCK` for Othographic camera. |
-| `touches.three`   | `TOUCH_DOLLY_TRUCK` \| `TOUCH_DOLLY_OFFSET` \| `TOUCH_DOLLY_ROTATE` \| `TOUCH_ZOOM_TRUCK` \| `TOUCH_ZOOM_OFFSET` \| `TOUCH_ZOOM_ROTATE` \| `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_OFFSET` \| `NONE`                                  | `TOUCH_TRUCK`                                                                          |
+| `touches.one`     | `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_SCREEN_PAN` \| `TOUCH_OFFSET` \| `DOLLY` \| `ZOOM` \| `NONE`                                                                                                                                                        | `TOUCH_ROTATE`                                                                         |
+| `touches.two`     | `TOUCH_DOLLY_TRUCK` \| `TOUCH_DOLLY_SCREEN_PAN` \| `TOUCH_DOLLY_OFFSET` \| `TOUCH_DOLLY_ROTATE` \| `TOUCH_ZOOM_TRUCK` \| `TOUCH_ZOOM_SCREEN_PAN` \| `TOUCH_ZOOM_OFFSET` \| `TOUCH_ZOOM_ROTATE` \| `TOUCH_DOLLY` \| `TOUCH_ZOOM` \| `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_SCREEN_PAN` \| `TOUCH_OFFSET` \| `NONE` | `TOUCH_DOLLY_TRUCK` for Perspective camera, `TOUCH_ZOOM_TRUCK` for Orthographic camera. |
+| `touches.three`   | `TOUCH_DOLLY_TRUCK` \| `TOUCH_DOLLY_SCREEN_PAN` \| `TOUCH_DOLLY_OFFSET` \| `TOUCH_DOLLY_ROTATE` \| `TOUCH_ZOOM_TRUCK` \| `TOUCH_ZOOM_SCREEN_PAN` \| `TOUCH_ZOOM_OFFSET` \| `TOUCH_ZOOM_ROTATE` \| `TOUCH_ROTATE` \| `TOUCH_TRUCK` \| `TOUCH_SCREEN_PAN` \| `TOUCH_OFFSET` \| `NONE`                                  | `TOUCH_TRUCK`                                                                          |
 
 ## Events
 
