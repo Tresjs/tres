@@ -106,6 +106,13 @@
   "nx": {
     "implicitDependencies": [
       "!@tresjs/cientos-*"
-    ]
+    ],
+    "targets": {
+      "test:ci": {
+        "dependsOn": [
+          "^build"
+        ]
+      }
+    }
   }
 }
