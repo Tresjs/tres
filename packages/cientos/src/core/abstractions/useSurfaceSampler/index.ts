@@ -89,13 +89,13 @@ export function useSurfaceSampler(options: SurfaceSamplerOptions) {
   // `transform` is intentionally not reactive: it is read once at setup.
   const transform = options.transform
 
-  const buffer = shallowRef(new InterleavedBuffer(new Float32Array((count.value || 16) * 16), 16))
+  const buffer = shallowRef(new InterleavedBuffer(new Float32Array((count.value ?? 16) * 16), 16))
 
   const updateBuffer = () => {
     const sampledMesh = mesh.value
     if (!sampledMesh) { return }
 
-    const size = count.value || 16
+    const size = count.value ?? 16
     if (buffer.value.count !== size) {
       buffer.value = new InterleavedBuffer(new Float32Array(size * 16), 16)
     }

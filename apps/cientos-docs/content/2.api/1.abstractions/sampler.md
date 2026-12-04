@@ -53,7 +53,12 @@ import { TresCanvas } from '@tresjs/core'
 
 A hook to obtain the result of the <Sampler /> as a buffer. Useful for driving anything other than InstancedMesh via the Sampler.
 
-It takes a single options object with the same fields as the `<Sampler />` props. `mesh`, `count`, `instanceMesh` and `weight` are reactive: the buffer is re-sampled when they change. `transform` is read once. Pass a plain object or a `shallowReactive` one; avoid `reactive`, which would deep-proxy the Three.js objects.
+It takes a single options object with the same fields as the `<Sampler />` props. `count` defaults to 16 when omitted.
+
+- To re-sample when `mesh`, `count`, `instanceMesh` or `weight` change after setup, pass a `shallowReactive` object and assign the new values on it.
+- A plain object is read at setup only: use it for values that are already set and never change.
+- `transform` is always read once, at setup.
+- Avoid `reactive`, which would deep-proxy the Three.js objects.
 
 ```vue{2,9,16}
 <script setup lang="ts">
