@@ -4,7 +4,7 @@ import type { Node } from 'three/webgpu'
 import type { PropType } from 'vue'
 import { defineComponent, onUnmounted, watch } from 'vue'
 import type { ComposedEffect } from './context'
-import { buildOutput, collectMrtBuffers, collectOwnedNodes, createSceneMrt, disposeUnused, nextNodeId } from './graph'
+import { applySceneMrt, buildOutput, collectMrtBuffers, collectOwnedNodes, disposeUnused, nextNodeId } from './graph'
 
 // A child of the composer, so `enabled: false` unmounts it and core restores the default render function.
 export default defineComponent({
@@ -16,7 +16,7 @@ export default defineComponent({
     let owned = new Set<Node>()
 
     const setup = ({ passes }: RenderPipelineCallbackState) => {
-      passes.scenePass.setMRT(createSceneMrt(collectMrtBuffers(props.effects)))
+      applySceneMrt(passes.scenePass, collectMrtBuffers(props.effects))
     }
 
     const build = ({ renderPipeline, passes, scene, camera, renderer }: RenderPipelineCallbackState) => {

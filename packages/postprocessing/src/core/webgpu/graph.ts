@@ -1,5 +1,6 @@
 import { emissive, float, metalness, mrt, normalView, output, renderOutput, roughness, vec2, velocity } from 'three/tsl'
-import type { MRTNode, Node } from 'three/webgpu'
+import { RGFormat } from 'three/webgpu'
+import type { MRTNode, Node, PassNode } from 'three/webgpu'
 import type { ComponentInternalInstance, VNode } from 'vue'
 import { isVNode } from 'vue'
 import type { ComposedEffect, EffectCreateState, MrtBuffer } from './context'
@@ -57,6 +58,16 @@ export function collectMrtBuffers(effects: readonly ComposedEffect[]): MrtBuffer
 export function createSceneMrt(buffers: readonly MrtBuffer[]): MRTNode | null {
   if (buffers.length === 0) { return null }
   return mrt({ output, ...Object.fromEntries(buffers.map(name => [name, mrtNodes[name]])) })
+}
+
+// RG targets keep `output` plus all four buffers inside the 32 bytes per sample that WebGPU gives by default.
+const twoChannelBuffers: ReadonlySet<MrtBuffer> = new Set(['velocity', 'metalrough'])
+
+export function applySceneMrt(scenePass: PassNode, buffers: readonly MrtBuffer[]) {
+  scenePass.setMRT(createSceneMrt(buffers))
+  for (const name of buffers) {
+    if (twoChannelBuffers.has(name)) { scenePass.getTexture(name).format = RGFormat }
+  }
 }
 
 export interface BuiltOutput {
