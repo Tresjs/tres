@@ -245,11 +245,24 @@ export const nodeOps = ({
     }
   }
 
+  function removePointerEventListeners(node: TresObject) {
+    const memoizedProps = node.__tres?.memoizedProps
+
+    if (!memoizedProps) { return }
+
+    for (const [prop, value] of Object.entries(memoizedProps)) {
+      if (isSupportedPointerEvent(prop) && isFunction(value)) {
+        node.removeEventListener(pointerEventsMapVueToThree[prop], value)
+      }
+    }
+  }
+
   /**
    * @param node – the node root to remove
    * @param dispose – the disposal type
+   * @param preservePointerEvents – whether this is a temporary removal for reattachment
    */
-  function remove(node: NodeType | null, dispose?: DisposeType) {
+  function remove(node: NodeType | null, dispose?: DisposeType, preservePointerEvents = false) {
     // NOTE: `remove` is initially called by Vue only on
     // the root `node` of the tree to be removed. We will
     // recursively call the function on children, if necessary.
@@ -320,7 +333,11 @@ export const nodeOps = ({
       }
     }
 
-    // NOTE: 2) Detach `node` from its parent
+    // NOTE: 2) Detach `node` from its parent. Preserve pointer listeners when
+    // `attach` temporarily removes and reinserts the same node.
+    if (!preservePointerEvents) {
+      removePointerEventListeners(node)
+    }
     doRemoveDetach(node, context)
 
     // NOTE: 3) Deregister `node` THREE.Object3D children and invalidate `node`
@@ -379,7 +396,7 @@ export const nodeOps = ({
       const maybeParent = node.__tres?.parent || node.parent
       const type = node.__tres?.type
       const primitive = node.__tres?.primitive
-      remove(node)
+      remove(node, undefined, true)
       prepareTresInstance(node, { type, primitive, attach: attachOrDefault(nextValue, { type, primitive }) }, context)
       if (maybeParent) { insert(node, maybeParent) }
       return
@@ -392,9 +409,16 @@ export const nodeOps = ({
       return
     }
 
-    // Has events
-    if (isSupportedPointerEvent(prop) && isFunction(nextValue)) {
-      node.addEventListener(pointerEventsMapVueToThree[prop], nextValue)
+    // Has events. Replace the previous handler so changed callbacks do not
+    // accumulate on long-lived objects.
+    if (isSupportedPointerEvent(prop)) {
+      const eventName = pointerEventsMapVueToThree[prop]
+      if (isFunction(prevValue)) {
+        node.removeEventListener(eventName, prevValue)
+      }
+      if (isFunction(nextValue)) {
+        node.addEventListener(eventName, nextValue)
+      }
     }
     let finalKey = camel(key)
     let target = root?.[finalKey] as Record<string, unknown>
