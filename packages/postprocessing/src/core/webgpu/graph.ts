@@ -1,8 +1,8 @@
-import { float, renderOutput } from 'three/tsl'
-import type { Node } from 'three/webgpu'
+import { emissive, float, metalness, mrt, normalView, output, renderOutput, roughness, vec2, velocity } from 'three/tsl'
+import type { MRTNode, Node } from 'three/webgpu'
 import type { ComponentInternalInstance, VNode } from 'vue'
 import { isVNode } from 'vue'
-import type { ComposedEffect, EffectCreateState } from './context'
+import type { ComposedEffect, EffectCreateState, MrtBuffer } from './context'
 
 export function orderEffectsBySlot(root: VNode | null | undefined, effects: Iterable<ComposedEffect>): ComposedEffect[] {
   const byInstance = new Map<ComponentInternalInstance, ComposedEffect>()
@@ -37,6 +37,26 @@ export const isSameOrder = (a: readonly ComposedEffect[], b: readonly ComposedEf
 export const hasLdrBeforeHdr = (effects: readonly ComposedEffect[]) => {
   const firstLdr = effects.findIndex(effect => effect.stage === 'ldr')
   return firstLdr !== -1 && effects.slice(firstLdr).some(effect => effect.stage === 'hdr')
+}
+
+const mrtNodes: Record<MrtBuffer, Node> = {
+  normal: normalView,
+  velocity,
+  emissive,
+  metalrough: vec2(metalness, roughness),
+}
+
+export const isMrtBuffer = (name: string): name is MrtBuffer => Object.hasOwn(mrtNodes, name)
+
+// A fixed order, so the slot order of the effects never changes the MRT layout.
+export function collectMrtBuffers(effects: readonly ComposedEffect[]): MrtBuffer[] {
+  const needed = new Set(effects.flatMap(effect => effect.mrt))
+  return (Object.keys(mrtNodes) as MrtBuffer[]).filter(name => needed.has(name))
+}
+
+export function createSceneMrt(buffers: readonly MrtBuffer[]): MRTNode | null {
+  if (buffers.length === 0) { return null }
+  return mrt({ output, ...Object.fromEntries(buffers.map(name => [name, mrtNodes[name]])) })
 }
 
 export interface BuiltOutput {

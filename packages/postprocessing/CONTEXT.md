@@ -36,6 +36,10 @@ _Avoid_: effect config, effect factory
 Where a WebGPU effect runs relative to tone mapping and the output color space (three's `renderOutput()`). `hdr` effects run before it on linear scene colors; `ldr` effects run after it on display colors. The composer runs every `hdr` effect first, whatever the slot order.
 _Avoid_: phase, pass order, pre/post tone mapping
 
+**MRT buffer**:
+An extra output of the WebGPU scene pass, such as `normal` or `velocity`, written in the same render as the color (MRT). An effect lists the buffers it reads in its **Effect definition**, and the composer renders the union of them. Depth and view Z are not MRT buffers: the scene pass always has them.
+_Avoid_: G-buffer, extra pass, normal pass
+
 **Pass**:
 One full render of the scene or of a screen quad in the composer chain. In the three family the pass is the user-facing unit; in the pmndrs family it is the wrapper created around an effect. In the WebGPU family it is a `PassNode`, such as the scene pass.
 _Avoid_: step, layer
