@@ -86,6 +86,12 @@ export const webgpuRoutes: RouteRecordRaw[] = [
     component: () => import('@/pages/postprocessing/webgpu/staging/index.vue'),
   },
   {
+    path: '/postprocessing/webgpu/mrt',
+    name: 'webgpu-mrt',
+    meta: { icon: '🧩', name: 'MRT buffers (defineEffect)' },
+    component: () => import('@/pages/postprocessing/webgpu/mrt/index.vue'),
+  },
+  {
     path: '/postprocessing/webgpu/bloom',
     name: 'webgpu-bloom',
     meta: { icon: '🌼', name: 'Bloom (WebGPU)' },

@@ -6,8 +6,9 @@ import { uniform } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 import type { DefineComponent, PropType } from 'vue'
 import { defineComponent, getCurrentInstance, inject, markRaw, onUnmounted, watch } from 'vue'
-import type { ComposedEffect, EffectCreateState, EffectStage } from './context'
+import type { ComposedEffect, EffectCreateState, EffectStage, MrtBuffer } from './context'
 import { effectComposerInjectionKey } from './context'
+import { isMrtBuffer } from './graph'
 
 export type EffectPropDefault = number | boolean | string | Color | Vector2 | Vector3 | Vector4
 
@@ -38,6 +39,12 @@ export interface EffectDefinition<P extends Record<string, EffectPropDefault>> {
    * `ldr` runs after tone mapping and the output color space, for effects such as FXAA or film grain.
    */
   stage?: EffectStage
+  /**
+   * The MRT buffers this effect reads with `passes.scenePass.getTextureNode(name)`. The composer renders
+   * the scene once with the buffers that all its effects need. Depth and view Z do not need an entry: use
+   * `getTextureNode('depth')` and `getViewZNode()`.
+   */
+  mrt?: readonly MrtBuffer[]
   /**
    * Returns the output node for `input`. Runs again only when effects are added, removed or reordered,
    * or the scene or camera changes. Prop changes write the uniforms and do not call it.
@@ -114,6 +121,11 @@ const runtimeType = (value: unknown) => {
  */
 export function defineEffect<P extends Record<string, EffectPropDefault> = Record<never, never>>(definition: EffectDefinition<P>): EffectComponent<P> {
   const defaults = (definition.props ?? {}) as Record<string, EffectPropDefault>
+  const mrt: MrtBuffer[] = []
+  for (const name of definition.mrt ?? []) {
+    if (isMrtBuffer(name)) { mrt.push(name) }
+    else { logWarning(`${definition.name}: "${name}" is not an MRT buffer, so the composer ignores it. Depth and view Z come from the scene pass without MRT.`) }
+  }
   const props = Object.fromEntries(Object.keys(defaults).map(key => [
     key,
     // A primitive default is required: Vue casts an absent `Boolean` prop to `false`.
@@ -152,6 +164,7 @@ export function defineEffect<P extends Record<string, EffectPropDefault> = Recor
       const effect: ComposedEffect = markRaw({
         instance: getCurrentInstance()!,
         stage: definition.stage ?? 'hdr',
+        mrt,
         create: definition.create,
         uniforms,
       })

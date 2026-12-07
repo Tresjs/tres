@@ -94,6 +94,7 @@ const FXAAWithOpacity = defineEffect({
 | `name`   | The component name, also used in warnings.                                                                      |
 | `props`  | Prop defaults. Each prop becomes a uniform with the same name.                                                  |
 | `stage`  | `'hdr'` (default) runs before tone mapping. `'ldr'` runs after tone mapping and the output color space.          |
+| `mrt`    | The MRT buffers the effect reads. See [MRT buffers](#mrt-buffers).                                               |
 | `create` | `(input, { uniforms, passes, scene, camera, renderer }) => Node`. Returns the output node for the `input` node. |
 
 A prop default can be a number, a boolean, a color string, a `Color` or a `Vector2`/`3`/`4`:
@@ -157,3 +158,35 @@ const Pixelation = defineEffect({
 ::note
 `pixelationPass` renders the scene again and does not read `input`. Put it first in the composer. An effect before it has no effect on the output. Effects after it get the pixelated image.
 ::
+
+### MRT buffers
+
+Some effects need more than the scene color, such as normals for ambient occlusion or motion vectors for motion blur. Put the buffers in `mrt`, and read them in `create` with `passes.scenePass.getTextureNode(name)`:
+
+| Buffer       | Contents                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `normal`     | View-space normals, in [-1, 1].                                                              |
+| `velocity`   | The motion since the last frame, in NDC units. Multiply it by `(0.5, -0.5)` for a UV offset. |
+| `emissive`   | The emissive color of the materials.                                                         |
+| `metalrough` | Metalness in `x`, roughness in `y`.                                                          |
+
+The composer renders the scene once, with the buffers that all its effects need (MRT, multiple render targets). Two effects that read `normal` share one normal buffer. When no effect needs a buffer, the scene pass renders only its color and depth. When the last effect that needs a buffer is removed, the composer removes the buffer.
+
+Depth and view Z do not need an entry: read them with `getTextureNode('depth')` and `getViewZNode()`.
+
+This effect glows only where the materials are emissive:
+
+```ts
+import { defineEffect } from '@tresjs/post-processing/webgpu'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { vec4 } from 'three/tsl'
+
+const EmissiveGlow = defineEffect({
+  name: 'EmissiveGlow',
+  mrt: ['emissive'],
+  create: (input, { passes }) => {
+    const glow = bloom(passes.scenePass.getTextureNode('emissive'))
+    return vec4(input.rgb.add(glow.rgb), input.a)
+  },
+})
+```
