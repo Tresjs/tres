@@ -199,8 +199,8 @@ Dolly moves a `PerspectiveCamera` closer to or further from the target. Zoom cha
 | :----- | :---------- |
 | `fitToBox(box3OrObject, enableTransition, options?)` | Frames a `Box3`, or the bounding box of an `Object3D`, along its nearest axis. `options` takes `cover` (fill the screen instead of fitting, default `false`) and `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft` (world units, default `0`). |
 | `fitToSphere(sphereOrObject, enableTransition)` | Frames a `Sphere`, or the bounding sphere of an `Object3D`. |
-| `getDistanceToFitBox(width, height, depth, cover?)` | Returns the distance needed to fit a box of the given size. Does not move the camera. |
-| `getDistanceToFitSphere(radius)` | Returns the distance needed to fit a sphere of the given radius. Does not move the camera. |
+| `getDistanceToFitBox(width, height, depth, cover?)` | Returns the distance needed to fit a box of the given size for a `PerspectiveCamera`. Does not move the camera. For an `OrthographicCamera`, it returns the current distance without calculating a fit; use `fitToBox()` instead. |
+| `getDistanceToFitSphere(radius)` | Returns the distance needed to fit a sphere of the given radius for a `PerspectiveCamera`. Does not move the camera. For an `OrthographicCamera`, it returns the current distance without calculating a fit; use `fitToSphere()` instead. |
 
 ### Position and target
 
@@ -235,7 +235,7 @@ Each getter writes into the `out` object you pass and returns it. When `receiveE
 
 | Method | Description |
 | :----- | :---------- |
-| `saveState()` | Stores the current position, target, zoom, focal offset and camera up as the state `reset()` goes back to. |
+| `saveState()` | Stores the position, target, zoom, focal offset and camera up as the state `reset()` goes back to. During a transition such as `moveTo(10, 0, 0, true)`, position and target are the destination values, not the currently visible values. Wait for the transition to complete before saving a settled view. |
 | `reset(enableTransition?)` | Goes back to the last saved state. |
 | `toJSON()` | Returns the full controls state as a JSON string. |
 | `fromJSON(json, enableTransition?)` | Restores a state returned by `toJSON()`. |
