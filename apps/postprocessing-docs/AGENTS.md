@@ -42,7 +42,7 @@ Content is organized in numbered directories for ordering:
 ```
 content/
 ├── index.md                # Landing page content
-├── 1.getting-started/      # Introduction + installation
+├── 1.getting-started/      # Introduction, installation and the WebGPU guide (WebGL → WebGPU mapping table)
 ├── 2.api/
 │   ├── 1.pmndrs/           # 30 pmndrs effect pages
 │   ├── 2.three/            # 7 three family effect pages
