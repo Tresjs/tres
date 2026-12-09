@@ -662,6 +662,98 @@ describe('nodeOps', () => {
       expect(mesh.material.onBeforeCompile).toBe(fourth)
     })
 
+    it('restores the replaced callback when an `on*` prop is removed, without calling it', () => {
+      // Setup
+      const material = nodeOps.createElement('MeshStandardMaterial')!
+      const mesh = nodeOps.createElement('Mesh')!
+      const [first, second] = [vi.fn(), vi.fn()]
+      nodeOps.patchProp(material, 'onBeforeCompile', null, first)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', null, second)
+
+      // Test
+      nodeOps.patchProp(material, 'onBeforeCompile', first, null)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', second, undefined)
+
+      // Assert
+      expect(first).not.toHaveBeenCalled()
+      expect(second).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile)
+      expect(mesh.material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile)
+    })
+
+    it('restores a subclass\'s own callback when an `on*` prop is removed', () => {
+      // Setup
+      class CustomMaterial extends THREE.MeshStandardMaterial {
+        onBeforeCompile() {}
+      }
+      const material = new CustomMaterial()
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: material })!
+      const callback = vi.fn()
+      nodeOps.patchProp(primitive, 'onBeforeCompile', null, callback)
+
+      // Test
+      nodeOps.patchProp(primitive, 'onBeforeCompile', callback, null)
+
+      // Assert
+      expect(callback).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(CustomMaterial.prototype.onBeforeCompile)
+    })
+
+    it('keeps a callback set on the instance when its `on*` prop starts or turns nullish', () => {
+      // Setup
+      class Mirror extends THREE.Mesh {
+        constructor() {
+          super()
+          this.onBeforeRender = () => {}
+        }
+      }
+      extend({ Mirror })
+      const mirror = nodeOps.createElement('Mirror')!
+      const own = mirror.onBeforeRender
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(mirror, 'onBeforeRender', null, undefined)
+      const afterMount = mirror.onBeforeRender
+      nodeOps.patchProp(mirror, 'onBeforeRender', undefined, callback)
+      nodeOps.patchProp(mirror, 'onBeforeRender', callback, false)
+
+      // Assert
+      expect(afterMount).toBe(own)
+      expect(callback).not.toHaveBeenCalled()
+      expect(mirror.onBeforeRender).toBe(own)
+    })
+
+    it('restores `on*` callbacks that default to `null`', () => {
+      // Setup
+      const texture = nodeOps.createElement('Texture')!
+      const callback = vi.fn()
+      nodeOps.patchProp(texture, 'onUpdate', null, callback)
+
+      // Test
+      nodeOps.patchProp(texture, 'onUpdate', callback, null)
+
+      // Assert
+      expect(callback).not.toHaveBeenCalled()
+      expect(texture.onUpdate).toBeNull()
+    })
+
+    it('keeps the new object\'s own callback when a primitive with a nullish `on*` prop swaps objects', () => {
+      // Setup
+      const first = new THREE.MeshStandardMaterial()
+      const second = new THREE.MeshStandardMaterial()
+      const own = () => {}
+      second.onBeforeCompile = own
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: first })!
+      nodeOps.patchProp(primitive, 'onBeforeCompile', null, undefined)
+
+      // Test
+      nodeOps.patchProp(primitive, 'object', first, second)
+
+      // Assert
+      expect(second.onBeforeCompile).toBe(own)
+    })
+
     it('updates the projection matrix of a camera reached through pierced props', () => {
       // Setup
       const light = nodeOps.createElement('DirectionalLight')!

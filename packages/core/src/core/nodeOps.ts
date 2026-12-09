@@ -6,7 +6,7 @@ import type { ElementNamespace, RendererOptions } from 'vue'
 import { attach, doRemoveDeregister, doRemoveDetach, getDefaultInstance, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
 import { filterInPlace } from '../utils/array'
 import { logError } from '../utils/logger'
-import { isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isScene, isTresCamera, isTresInstance, isUndefined, isVectorLike } from '../utils/is'
+import { isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isScene, isTresCamera, isTresInstance, isTresPrimitive, isUndefined, isVectorLike } from '../utils/is'
 import { camel } from '../utils/string'
 import { createRetargetingProxy } from '../utils/primitive/createRetargetingProxy'
 import { catalogue } from './catalogue'
@@ -326,6 +326,24 @@ export const nodeOps = ({
     }
   }
 
+  // Callbacks a bound `on*` prop replaced, per object, to put back once the prop is removed.
+  // Some are the class's, others are set per instance (e.g. `Reflector`'s `onBeforeRender`).
+  const replacedCallbacks = new WeakMap<object, Map<string, unknown>>()
+
+  function patchCallback(root: Record<string, unknown>, key: string, value: unknown) {
+    const owner = isTresPrimitive(root) ? root.object : root
+    let replaced = replacedCallbacks.get(owner)
+    if (isFunction(value)) {
+      if (!replaced) { replacedCallbacks.set(owner, replaced = new Map()) }
+      if (!replaced.has(key)) { replaced.set(key, root[key]) }
+      root[key] = value
+    }
+    else if (replaced?.has(key)) {
+      root[key] = replaced.get(key)
+      replaced.delete(key)
+    }
+  }
+
   function patchProp(node: TresObject, prop: string, prevValue: any, nextValue: any) {
     if (!node) { return }
 
@@ -429,16 +447,17 @@ export const nodeOps = ({
       invalidateInstance(node as TresObject)
       return
     }
+    // NOTE: `on*` props are callbacks three calls itself (e.g. `onBeforeCompile`), never call them.
+    // Issue: https://github.com/Tresjs/tres/issues/360
+    if (/^on[A-Z]/.test(finalKey) && !isSupportedPointerEvent(prop)) {
+      patchCallback(root, finalKey, value)
+      invalidateInstance(node as TresObject)
+      return
+    }
     // Set prop, prefer atomic methods if applicable
     if (isFunction(target)) {
-      // NOTE: `on*` functions are callbacks three calls itself (e.g. `onBeforeCompile`),
-      // so replace them. Calling the previous one would pass it the new callback.
-      // Issue: https://github.com/Tresjs/tres/issues/360
-      if (finalKey.startsWith('on') && isFunction(value)) {
-        root[finalKey] = value
-      }
       // don't call pointer event callback functions
-      else if (!isSupportedPointerEvent(prop)) {
+      if (!isSupportedPointerEvent(prop)) {
         if (Array.isArray(value)) { target.call(root, ...value) }
         else { target.call(root, value) }
       }
