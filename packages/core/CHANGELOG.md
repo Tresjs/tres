@@ -1,3 +1,40 @@
+## 5.11.0 (2026-11-13)
+
+### 🚀 Features
+
+- **core:** add TSL composables to @tresjs/core/webgpu ([#1545](https://github.com/Tresjs/tres/pull/1545))
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
+## 5.10.1 (2026-10-28)
+
+### 🩹 Fixes
+
+- **core:** avoid tracking frame state during prop patches ([#1499](https://github.com/Tresjs/tres/pull/1499))
+- **core:** resolve awaited useLoader with the full return object ([#1548](https://github.com/Tresjs/tres/pull/1548))
+- **core:** skip automatic devtools registration in production ([#1498](https://github.com/Tresjs/tres/pull/1498))
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+- Felix Schwämmle @felixschwamm
+
+## 5.10.0 (2026-10-22)
+
+### 🚀 Features
+
+- add /webgpu entries to core, cientos and nuxt ([#1543](https://github.com/Tresjs/tres/pull/1543))
+
+### 🩹 Fixes
+
+- **core:** recompile node materials when a node prop is patched ([#1540](https://github.com/Tresjs/tres/pull/1540))
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
 ## 5.9.3 (2026-10-06)
 
 ### 🩹 Fixes
