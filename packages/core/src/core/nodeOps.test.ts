@@ -627,6 +627,41 @@ describe('nodeOps', () => {
       expect(node.position.toArray()).toEqual([1, 2, 3])
     })
 
+    it('requests a frame after calling a method', async () => {
+      // Setup
+      const invalidate = vi.fn()
+      const context = { ...mockTresContext(), renderer: { canBeInvalidated: { value: true }, invalidate } } as unknown as TresContext
+      const nodeOps = getNodeOps({ context })
+      const node = nodeOps.createElement('Mesh')!
+
+      // Test
+      nodeOps.patchProp(node, 'position-set', null, [1, 2, 3])
+      nodeOps.patchProp(node, 'look-at', null, [0, 0, 0])
+      await Promise.resolve()
+
+      // Assert
+      expect(invalidate).toHaveBeenCalledTimes(2)
+    })
+
+    it('replaces `on*` callbacks instead of calling the previous one', () => {
+      // Setup
+      const material = nodeOps.createElement('MeshStandardMaterial')!
+      const mesh = nodeOps.createElement('Mesh')!
+      const [first, second, third, fourth] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
+      nodeOps.patchProp(material, 'onBeforeCompile', null, first)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', null, third)
+
+      // Test
+      nodeOps.patchProp(material, 'onBeforeCompile', first, second)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', third, fourth)
+
+      // Assert
+      expect(first).not.toHaveBeenCalled()
+      expect(third).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(second)
+      expect(mesh.material.onBeforeCompile).toBe(fourth)
+    })
+
     it('updates the projection matrix of a camera reached through pierced props', () => {
       // Setup
       const light = nodeOps.createElement('DirectionalLight')!

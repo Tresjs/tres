@@ -431,17 +431,18 @@ export const nodeOps = ({
     }
     // Set prop, prefer atomic methods if applicable
     if (isFunction(target)) {
-      // don't call pointer event callback functions
-
-      if (!isSupportedPointerEvent(prop)) {
-        if (Array.isArray(value)) { target.call(root, ...value) }
-        else { target.call(root, value) }
-      }
-      // NOTE: Set on* callbacks
+      // NOTE: `on*` functions are callbacks three calls itself (e.g. `onBeforeCompile`),
+      // so replace them. Calling the previous one would pass it the new callback.
       // Issue: https://github.com/Tresjs/tres/issues/360
       if (finalKey.startsWith('on') && isFunction(value)) {
         root[finalKey] = value
       }
+      // don't call pointer event callback functions
+      else if (!isSupportedPointerEvent(prop)) {
+        if (Array.isArray(value)) { target.call(root, ...value) }
+        else { target.call(root, value) }
+      }
+      invalidateInstance(node as TresObject)
       return
     }
 
