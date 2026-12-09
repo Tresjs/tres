@@ -767,6 +767,28 @@ describe('nodeOps', () => {
         expect(group.position.toArray()).toEqual([0, 0, 0])
       })
 
+      it('reads defaults from the nearest catalogue class, without building classes outside it', () => {
+        // Setup
+        const constructed = vi.fn()
+        class UserGroup extends THREE.Group {
+          constructor() {
+            super()
+            constructed()
+          }
+        }
+        const group = new UserGroup()
+        constructed.mockClear()
+        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
+        nodeOps.patchProp(primitive, 'position', null, [0, 1, 0])
+
+        // Test
+        nodeOps.patchProp(primitive, 'position', [0, 1, 0], null)
+
+        // Assert
+        expect(constructed).not.toHaveBeenCalled()
+        expect(group.position.toArray()).toEqual([0, 0, 0])
+      })
+
       it('resets writable math properties instead of assigning `null`', () => {
         // Setup
         const material = nodeOps.createElement('MeshStandardMaterial')!
