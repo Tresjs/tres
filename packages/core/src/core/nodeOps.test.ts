@@ -777,38 +777,19 @@ describe('nodeOps', () => {
         expect(position.toArray()).toEqual([1, 2, 3])
       })
 
-      it('puts back the original object when the prop is removed', () => {
+      it('assigns `null` on removal when the field has no class default, leaving the user\'s object as is', () => {
         // Setup
         const material = nodeOps.createElement('ShaderMaterial')!
-        const initial = new THREE.Vector2(0.5, 0.5)
         const mouse = new THREE.Vector2(1, 1)
-        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: initial } })
+        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: new THREE.Vector2() } })
         nodeOps.patchProp(material, 'uniforms-uMouse-value', null, mouse)
 
         // Test
         nodeOps.patchProp(material, 'uniforms-uMouse-value', mouse, null)
 
         // Assert
-        expect(material.uniforms.uMouse.value).toBe(initial)
-        expect(initial.toArray()).toEqual([0.5, 0.5])
+        expect(material.uniforms.uMouse.value).toBeNull()
         expect(mouse.toArray()).toEqual([1, 1])
-      })
-
-      it('keeps the changes the user made to the original object it shared', () => {
-        // Setup
-        const material = nodeOps.createElement('ShaderMaterial')!
-        const initial = new THREE.Vector2(0.5, 0.5)
-        const mouse = new THREE.Vector2(1, 1)
-        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: initial } })
-        nodeOps.patchProp(material, 'uniforms-uMouse-value', null, mouse)
-        initial.set(9, 9)
-
-        // Test
-        nodeOps.patchProp(material, 'uniforms-uMouse-value', mouse, null)
-
-        // Assert
-        expect(material.uniforms.uMouse.value).toBe(initial)
-        expect(initial.toArray()).toEqual([9, 9])
       })
     })
 
@@ -1352,7 +1333,7 @@ describe('nodeOps', () => {
     })
 
     describe('when a prop is removed', () => {
-      it('puts back read-only properties instead of throwing', () => {
+      it('resets read-only properties to their class default instead of throwing', () => {
         // Setup
         const node = nodeOps.createElement('Mesh')!
         nodeOps.patchProp(node, 'position', null, [1, 2, 3])
@@ -1370,7 +1351,7 @@ describe('nodeOps', () => {
         expect(node.scale.toArray()).toEqual([1, 1, 1])
       })
 
-      it('puts back what the object held, such as a light\'s `(0, 1, 0)`', () => {
+      it('resets to the class default, such as a light\'s `(0, 1, 0)`', () => {
         // Setup
         const light = nodeOps.createElement('DirectionalLight')!
         nodeOps.patchProp(light, 'position', null, [5, 5, 5])
@@ -1382,7 +1363,7 @@ describe('nodeOps', () => {
         expect(light.position.toArray()).toEqual([0, 1, 0])
       })
 
-      it('never builds an instance to read the original from', () => {
+      it('keeps a primitive\'s last value, without building its class', () => {
         // Setup
         const constructed = vi.fn()
         class UserGroup extends THREE.Group {
@@ -1401,10 +1382,10 @@ describe('nodeOps', () => {
 
         // Assert
         expect(constructed).not.toHaveBeenCalled()
-        expect(group.position.toArray()).toEqual([0, 0, 0])
+        expect(group.position.toArray()).toEqual([0, 1, 0])
       })
 
-      it('puts back writable math properties instead of assigning `null`', () => {
+      it('resets writable math properties instead of assigning `null`', () => {
         // Setup
         const material = nodeOps.createElement('MeshStandardMaterial')!
         nodeOps.patchProp(material, 'color', null, 'red')
@@ -1417,7 +1398,7 @@ describe('nodeOps', () => {
         expect(material.color.getHex()).toBe(0xFFFFFF)
       })
 
-      it('puts back pierced math properties on the object they belong to', () => {
+      it('resets pierced math properties on the object they belong to', () => {
         // Setup
         const light = nodeOps.createElement('DirectionalLight')!
         const mesh = nodeOps.createElement('Mesh')!
@@ -1450,7 +1431,7 @@ describe('nodeOps', () => {
         expect(material.map).toBeNull()
       })
 
-      it('puts back an original that is not a math object, such as a `null` background', () => {
+      it('resets a field whose default is not a math object, such as a `null` background', () => {
         // Setup
         const scene = nodeOps.createElement('Scene')!
         const color = new THREE.Color('red')
@@ -1461,35 +1442,6 @@ describe('nodeOps', () => {
 
         // Assert
         expect(scene.background).toBeNull()
-      })
-
-      it('puts back a primitive\'s own value', () => {
-        // Setup
-        const group = new THREE.Group()
-        group.position.set(1, 2, 3)
-        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
-        nodeOps.patchProp(primitive, 'position', null, [4, 5, 6])
-
-        // Test
-        nodeOps.patchProp(primitive, 'position', [4, 5, 6], null)
-
-        // Assert
-        expect(group.position.toArray()).toEqual([1, 2, 3])
-      })
-
-      it('puts back a primitive\'s own value when the prop started out as that same object', () => {
-        // Setup
-        const group = new THREE.Group()
-        group.position.set(1, 2, 3)
-        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
-        nodeOps.patchProp(primitive, 'position', null, group.position)
-        nodeOps.patchProp(primitive, 'position', group.position, [4, 5, 6])
-
-        // Test
-        nodeOps.patchProp(primitive, 'position', [4, 5, 6], null)
-
-        // Assert
-        expect(group.position.toArray()).toEqual([1, 2, 3])
       })
 
       it('ignores a nullish prop named after an `Object.prototype` key', () => {
@@ -1504,7 +1456,7 @@ describe('nodeOps', () => {
         expect(patch).not.toThrow()
       })
 
-      it('puts back the original of a class that needs `args`', () => {
+      it('resets a class that needs `args` to the defaults of the catalogue class it extends', () => {
         // Setup
         class Labelled extends THREE.Mesh {
           constructor(options: { label: string }) {
@@ -1523,10 +1475,37 @@ describe('nodeOps', () => {
         expect(node.position.toArray()).toEqual([0, 0, 0])
       })
 
-      it('never writes into the user\'s object of an assigned prop', () => {
+      it('builds each class once to read its defaults', () => {
+        // Setup
+        const constructed = vi.fn()
+        class Counted extends THREE.Mesh {
+          constructor() {
+            super()
+            constructed()
+          }
+        }
+        extend({ Counted })
+        const first = nodeOps.createElement('Counted')!
+        const second = nodeOps.createElement('Counted')!
+        nodeOps.patchProp(first, 'position', null, [1, 2, 3])
+        nodeOps.patchProp(second, 'position', null, [1, 2, 3])
+
+        // Test
+        nodeOps.patchProp(first, 'position', [1, 2, 3], null)
+        nodeOps.patchProp(second, 'position', [1, 2, 3], null)
+
+        // Assert
+        expect(constructed).toHaveBeenCalledTimes(3)
+        expect(second.position.toArray()).toEqual([0, 0, 0])
+      })
+
+      it('assigns a clone of the default instead of writing into the user\'s object of an assigned prop', () => {
         // Setup
         class Target {
-          constructor(public target: THREE.Vector3) {}
+          target = new THREE.Vector3()
+          constructor(target?: THREE.Vector3) {
+            if (target) { this.target = target }
+          }
         }
         extend({ AssignedTarget: { object: Target, assign: ['target'] } })
         const pointA = new THREE.Vector3(1, 0, 0)
@@ -1538,11 +1517,13 @@ describe('nodeOps', () => {
         nodeOps.patchProp(node, 'target', pointB, null)
 
         // Assert
-        expect(node.target).toBe(pointA)
+        expect(node.target).not.toBe(pointA)
+        expect(node.target).not.toBe(pointB)
+        expect(node.target.toArray()).toEqual([0, 0, 0])
         expect(pointA.toArray()).toEqual([1, 0, 0])
         expect(pointB.toArray()).toEqual([0, 5, 0])
       })
-      it('puts back the original after an `attach` prop rebuilt the instance', () => {
+      it('resets to the class default after an `attach` prop rebuilt the instance', () => {
         // Setup
         const material = nodeOps.createElement('MeshBasicMaterial')!
         nodeOps.patchProp(material, 'color', null, 'red')
@@ -1553,74 +1534,6 @@ describe('nodeOps', () => {
 
         // Assert
         expect(material.color.getHex()).toBe(0xFFFFFF)
-      })
-
-      it('puts back each object\'s own value after a primitive swapped back and forth', () => {
-        // Setup
-        const first = new THREE.Group()
-        const second = new THREE.Group()
-        first.position.set(1, 1, 1)
-        second.position.set(2, 2, 2)
-        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: first })!
-        nodeOps.patchProp(primitive, 'position', null, [9, 9, 9])
-        nodeOps.patchProp(primitive, 'object', first, second)
-        nodeOps.patchProp(primitive, 'object', second, first)
-
-        // Test
-        nodeOps.patchProp(primitive, 'position', [9, 9, 9], null)
-
-        // Assert
-        expect(first.position.toArray()).toEqual([1, 1, 1])
-      })
-
-      it('puts back the value of an object a primitive swapped in', () => {
-        // Setup
-        const first = new THREE.ShaderMaterial()
-        const second = new THREE.MeshBasicMaterial({ color: 'blue' })
-        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: first })!
-        nodeOps.patchProp(primitive, 'color', null, 'red')
-        nodeOps.patchProp(primitive, 'object', first, second)
-
-        // Test
-        nodeOps.patchProp(primitive, 'color', 'red', null)
-
-        // Assert
-        expect(second.color.getHex()).toBe(0x0000FF)
-      })
-
-      describe('when another prop writes the same field', () => {
-        it('puts back the value of the prop bound before it', () => {
-          // Setup
-          const mesh = nodeOps.createElement('Mesh')!
-          const material = nodeOps.createElement('MeshBasicMaterial')!
-          nodeOps.patchProp(material, 'color', null, 'blue')
-          mesh.material = material
-          nodeOps.patchProp(mesh, 'material-color', null, 'red')
-
-          // Test
-          nodeOps.patchProp(mesh, 'material-color', 'red', null)
-
-          // Assert
-          expect(material.color.getHex()).toBe(0x0000FF)
-        })
-
-        it('keeps the value of the prop bound after it, until that one is removed too', () => {
-          // Setup
-          const mesh = nodeOps.createElement('Mesh')!
-          const material = nodeOps.createElement('MeshBasicMaterial')!
-          nodeOps.patchProp(material, 'color', null, 'blue')
-          mesh.material = material
-          nodeOps.patchProp(mesh, 'material-color', null, 'red')
-
-          // Test
-          nodeOps.patchProp(material, 'color', 'blue', null)
-          const whileBound = material.color.getHex()
-          nodeOps.patchProp(mesh, 'material-color', 'red', null)
-
-          // Assert
-          expect(whileBound).toBe(0xFF0000)
-          expect(material.color.getHex()).toBe(0xFFFFFF)
-        })
       })
 
       it('assigns `null` when the field holds the user\'s object', () => {

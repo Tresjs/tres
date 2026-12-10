@@ -1,7 +1,7 @@
 import type { TresContext } from '../composables'
 import type { DisposeType, LocalState, TresInstance, TresObject, TresObject3D, TresPrimitive, WithMathProps } from '../types'
 import { BufferAttribute } from 'three'
-import { isRef } from 'vue'
+import { isRef, toRaw } from 'vue'
 import type { ElementNamespace, RendererOptions } from 'vue'
 import { attach, doRemoveDeregister, doRemoveDetach, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
 import { filterInPlace } from '../utils/array'
@@ -45,28 +45,27 @@ interface CommentNode {
 
 type NodeType = TresObject | TextNode | CommentNode | undefined
 
-// What a field held before each bound prop first wrote it, kept on the object itself as `__tres` is, so it
-// outlives a rebuilt `__tres` and stays with its object when a primitive swaps objects. Several props can write
-// one field (e.g. a child's `color` and its parent's `material-color`), so a field keeps one record per prop.
+// What an `on*` prop replaced or registered, kept on the object itself as `__tres` is, so it outlives a rebuilt
+// `__tres` and stays with its object when a primitive swaps objects. A field keeps one record per prop.
 const ORIGINALS = Symbol('tres originals')
 // Marks a field that a registering call added, so putting it back deletes it.
 const ABSENT = Symbol('absent')
 
 // `fields` is for a method that registers a callback (e.g. `onUpload`): the own fields its call changed, as they were.
-interface Original { prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown> }
+interface Original { prop: string, value: unknown, fields?: Record<string, unknown> }
 type Originals = Record<string, Original[] | undefined>
 interface WithOriginals { [ORIGINALS]?: Originals }
 
 const ownerOf = (root: Record<string, unknown>) => (isTresPrimitive(root) ? root.object : root) as Record<string | symbol, unknown> & WithOriginals
 
 // A sealed or frozen object can't hold the records, so its props keep their value when removed.
-const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown>) => {
+const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, fields?: Record<string, unknown>) => {
   const owner = ownerOf(root)
   if (!Object.isExtensible(owner)) { return }
 
   // Without a prototype, a field named like an `Object.prototype` key (e.g. `toString`) has no record yet.
   const originals = (owner[ORIGINALS] ??= Object.create(null) as Originals)[key] ??= []
-  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, snapshot, fields }) }
+  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, fields }) }
 }
 
 // Puts back what the field held before `prop` first wrote it, and tells whether there was a record.
@@ -81,7 +80,6 @@ const restore = (root: Record<string, unknown>, key: string, prop: string) => {
   const later = originals![index]
   if (later) {
     later.value = original.value
-    later.snapshot = original.snapshot
     if (original.fields) { later.fields = { ...later.fields, ...original.fields } }
     return true
   }
@@ -95,10 +93,31 @@ const restore = (root: Record<string, unknown>, key: string, prop: string) => {
     return true
   }
 
-  if (original.snapshot && isCopyable(original.value)) { original.value.copy(original.snapshot) }
   if (root[key] !== original.value) { root[key] = original.value }
 
   return true
+}
+
+// A blank instance per class, to read the default of a removed prop from. Only catalogue classes are built, and one
+// whose constructor throws (it needs `args`) passes to the catalogue class it extends.
+const defaultInstances = new WeakMap<object, Record<string, unknown> | undefined>()
+
+const getDefaultInstance = (object: object) => {
+  const first = object.constructor
+  if (!first) { return undefined }
+  if (defaultInstances.has(first)) { return defaultInstances.get(first) }
+
+  const classes = new Set<unknown>(Object.values(toRaw(catalogue.value)))
+  let instance: Record<string, unknown> | undefined
+  for (let Ctor = first; Ctor && Ctor !== Function.prototype && !instance; Ctor = Object.getPrototypeOf(Ctor)) {
+    if (!classes.has(Ctor)) { continue }
+
+    try { instance = new (Ctor as new () => Record<string, unknown>)() }
+    catch { /* needs `args`: the class it extends is tried next */ }
+  }
+
+  defaultInstances.set(first, instance)
+  return instance
 }
 
 // The callback slots three's renderers call. A class may implement one (e.g. `BatchedMesh.onBeforeRender`).
@@ -529,10 +548,32 @@ export const nodeOps = ({
     if (value === '' && typeof target !== 'string') { value = true }
 
     // NOTE: Vue passes a nullish value when a bound prop is removed, and when it is bound nullish at mount.
-    // The prop gets back what it held before Tres first wrote it. Without a record, a math prop keeps its value
-    // (`position` & co. are read-only, so it can't hold `null`), unless it holds the user's object.
+    // A removed prop gets the default of its class. A prop that never held a value leaves the object as is, and
+    // a `<primitive>` keeps its last value, as its object outlives the component (e.g. a cached model).
     if (value == null) {
       if (restore(root, finalKey, key)) {
+        invalidateInstance(node as TresObject)
+        return
+      }
+      if (prevValue == null || node.__tres?.primitive) { return }
+
+      const defaults = isFunction(target) ? undefined : getDefaultInstance(root)
+      if (defaults && finalKey in defaults) {
+        const fallback = defaults[finalKey]
+        const ownsTarget = !isReplaceable(root, finalKey, target, prevValue, node.__tres)
+        // A default that is another kind of object (e.g. `userData`) belongs to the blank instance, so it isn't shared.
+        if (!isCopyable(fallback)) {
+          if (typeof fallback !== 'object' || fallback === null) { root[finalKey] = fallback }
+        }
+        else if (ownsTarget && isCopyable(target) && target.constructor === fallback.constructor) {
+          target.copy(fallback)
+        }
+        // NOTE: Never write into the user's object: the field gets a clone of the default instead.
+        else if (isWritableProp(root, finalKey) && isCloneable(fallback)) {
+          root[finalKey] = fallback.clone()
+        }
+
+        markNodeMaterialForRecompile(root, prevValue, value)
         invalidateInstance(node as TresObject)
         return
       }
@@ -570,7 +611,7 @@ export const nodeOps = ({
             if (owner[field] !== before[field]) { fields[field] = Object.hasOwn(before, field) ? before[field] : ABSENT }
           }
 
-          remember(root, finalKey, key, undefined, undefined, fields)
+          remember(root, finalKey, key, undefined, fields)
         }
       }
       invalidateInstance(node as TresObject)
@@ -580,12 +621,6 @@ export const nodeOps = ({
     // NOTE: A pierced prop shares an object it gets, as `:uniforms-uTime-value="vec"` must follow later changes to `vec`.
     const shared = pierced && isNonArrayObject(value) && isWritableProp(root, finalKey)
     const replaceable = !shared && isReplaceable(root, finalKey, target, prevValue, node.__tres)
-    // NOTE: A first bind records what it changes. Only a write into the object Tres found needs a snapshot of it.
-    if (prevValue == null && value != null && (isCopyable(target) || isCopyable(value))) {
-      const snapshot = !shared && !replaceable && isCopyable(target) && isCloneable(target) ? target.clone() : undefined
-      remember(root, finalKey, key, target, snapshot)
-    }
-
     // NOTE: A plain value (a number, a boolean, a string) replaces another as is, without the math checks of `writeValue`.
     if (shared || (replaceable && (value == null || isNonArrayObject(value))) || typeof target !== 'object') {
       root[finalKey] = value
