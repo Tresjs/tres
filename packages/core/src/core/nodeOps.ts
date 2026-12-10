@@ -81,6 +81,18 @@ const restore = (root: Record<string, unknown>, key: string, prop: string) => {
   return true
 }
 
+// The callback slots three's renderers call. A class may implement one (e.g. `BatchedMesh.onBeforeRender`).
+const THREE_CALLBACKS = new Set(['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow', 'onBeforeCompile', 'onUploadCallback'])
+
+// Any other `on*` method of a class registers a callback instead (e.g. `BufferAttribute.onUpload(callback)`), so it is called.
+// A function set on the instance itself (e.g. `Reflector`'s `onBeforeRender`) or an empty field is a slot.
+const isCallbackSlot = (root: Record<string, unknown>, key: string, current: unknown, value: unknown) => {
+  if (!isFunction(current)) { return isFunction(value) }
+  const owner = isTresPrimitive(root) ? root.object as object : root
+
+  return THREE_CALLBACKS.has(key) || Object.hasOwn(owner, key)
+}
+
 // Writes into `target` where it implements a math interface (it can be read-only), else assigns to `root[key]`.
 const writeValue = (root: Record<string, unknown>, key: string, target: unknown, value: any) => {
   // Layers must be written to the mask property
@@ -507,9 +519,9 @@ export const nodeOps = ({
       if (isCopyable(target) && !isReplaceable(root, finalKey, target, prevValue, node.__tres)) { return }
     }
 
-    // NOTE: `on*` props are callbacks three calls itself (e.g. `onBeforeCompile`), never call them.
+    // NOTE: A callback slot three calls itself (e.g. `onBeforeCompile`) gets the function, and is never called.
     // Issue: https://github.com/Tresjs/tres/issues/360
-    if (/^on[A-Z]/.test(finalKey) && !isSupportedPointerEvent(prop)) {
+    if (/^on[A-Z]/.test(finalKey) && !isSupportedPointerEvent(prop) && isCallbackSlot(root, finalKey, target, value)) {
       if (isFunction(value)) {
         remember(root, finalKey, key, target)
         root[finalKey] = value

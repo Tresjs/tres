@@ -922,6 +922,54 @@ describe('nodeOps', () => {
       expect(second.onBeforeCompile).toBe(own)
     })
 
+    it('sets an `on*` prop that is not a callback, such as a boolean', () => {
+      // Setup
+      class Player extends THREE.Object3D {
+        onGround = false
+      }
+      extend({ Player })
+      const player = nodeOps.createElement('Player')!
+
+      // Test
+      nodeOps.patchProp(player, 'onGround', null, true)
+
+      // Assert
+      expect(player.onGround).toBe(true)
+    })
+
+    it('calls an `on*` method that registers a callback', () => {
+      // Setup
+      const attribute = nodeOps.createElement('BufferAttribute', undefined, undefined, { args: [new Float32Array(3), 3] })!
+      const onUpload = attribute.onUpload
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(attribute, 'onUpload', null, callback)
+
+      // Assert
+      expect(attribute.onUpload).toBe(onUpload)
+      expect(attribute.onUploadCallback).toBe(callback)
+      expect(callback).not.toHaveBeenCalled()
+    })
+
+    it('replaces three\'s own callbacks, even where a class implements one', () => {
+      // Setup
+      const batched = new THREE.BatchedMesh(1, 3, 3)
+      const own = batched.onBeforeRender
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: batched })!
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(primitive, 'onBeforeRender', null, callback)
+      const bound = batched.onBeforeRender
+      nodeOps.patchProp(primitive, 'onBeforeRender', callback, null)
+
+      // Assert
+      expect(bound).toBe(callback)
+      expect(callback).not.toHaveBeenCalled()
+      expect(batched.onBeforeRender).toBe(own)
+    })
+
     it('updates the projection matrix of a camera reached through pierced props', () => {
       // Setup
       const light = nodeOps.createElement('DirectionalLight')!
