@@ -593,6 +593,7 @@ export const nodeOps = ({
         }
 
         markNodeMaterialForRecompile(root, prevValue, value)
+        updateProjections(node, root)
         invalidateInstance(node as TresObject)
         return
       }

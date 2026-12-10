@@ -1523,6 +1523,24 @@ describe('nodeOps', () => {
         expect(pointA.toArray()).toEqual([1, 0, 0])
         expect(pointB.toArray()).toEqual([0, 5, 0])
       })
+
+      it('recomputes the projection of a camera whose prop it reset', () => {
+        // Setup
+        const camera = nodeOps.createElement('PerspectiveCamera')!
+        const light = nodeOps.createElement('DirectionalLight')!
+        const expected = new THREE.PerspectiveCamera().projectionMatrix.elements[5]
+        nodeOps.patchProp(camera, 'fov', null, 80)
+        nodeOps.patchProp(light, 'shadow-camera-far', null, 80)
+
+        // Test
+        nodeOps.patchProp(camera, 'fov', 80, null)
+        nodeOps.patchProp(light, 'shadow-camera-far', 80, null)
+
+        // Assert
+        expect(camera.projectionMatrix.elements[5]).toBeCloseTo(expected)
+        expect(-2 / light.shadow.camera.projectionMatrix.elements[10]).toBeCloseTo(2000 - light.shadow.camera.near)
+      })
+
       it('resets to the class default after an `attach` prop rebuilt the instance', () => {
         // Setup
         const material = nodeOps.createElement('MeshBasicMaterial')!
