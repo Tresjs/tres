@@ -24,7 +24,7 @@ const findDescriptor = (object: object, key: string) => {
 export const isNonArrayObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isCloneable = (value: object): value is Cloneable =>
+export const isCloneable = (value: object): value is Cloneable =>
   'clone' in value && typeof value.clone === 'function'
 
 // `Object3D` defines `position`, `rotation`, `quaternion` and `scale` as read-only own properties.

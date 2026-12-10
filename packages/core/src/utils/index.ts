@@ -3,8 +3,6 @@ import type { AttachType, LocalState, TresInstance, TresObject, TresPrimitive } 
 import type { Material, Mesh, Texture } from 'three'
 import type { TresContext } from '../composables/useTresContextProvider'
 import { Scene } from 'three'
-import { toRaw } from 'vue'
-import { catalogue } from '../core/catalogue'
 import { isBufferGeometry, isFog, isMaterial, isString, isTresCamera, isTresPrimitive, isUndefined } from './is'
 import { filterInPlace } from './array'
 
@@ -70,35 +68,6 @@ export function resolve(obj: Record<string, any>, key: string) {
   else {
     return { target, key }
   }
-}
-
-const defaultInstances = new WeakMap<object, Record<string, unknown> | undefined>()
-
-/** Nearest class of `obj`, its own included, that the catalogue can build */
-function getCatalogueClass(obj: object) {
-  const classes = new Set<unknown>(Object.values(toRaw(catalogue.value)))
-  let Ctor = obj.constructor
-  while (Ctor && !classes.has(Ctor)) {
-    Ctor = Object.getPrototypeOf(Ctor)
-  }
-  return Ctor as (new () => Record<string, unknown>) | undefined
-}
-
-/** Shared blank instance of the nearest catalogue class of `obj` to read defaults from */
-export function getDefaultInstance(obj: object) {
-  const Ctor = getCatalogueClass(obj)
-  if (!Ctor) { return undefined }
-  if (!defaultInstances.has(Ctor)) {
-    let instance: Record<string, unknown> | undefined
-    try {
-      instance = new Ctor()
-    }
-    catch {
-      instance = undefined
-    }
-    defaultInstances.set(Ctor, instance)
-  }
-  return defaultInstances.get(Ctor)
 }
 
 function joinAsCamelCase(...strings: string[]): string {

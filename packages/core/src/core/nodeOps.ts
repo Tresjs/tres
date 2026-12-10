@@ -3,7 +3,7 @@ import type { DisposeType, LocalState, TresInstance, TresObject, TresObject3D, T
 import { BufferAttribute } from 'three'
 import { isRef } from 'vue'
 import type { ElementNamespace, RendererOptions } from 'vue'
-import { attach, doRemoveDeregister, doRemoveDetach, getDefaultInstance, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
+import { attach, doRemoveDeregister, doRemoveDetach, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
 import { filterInPlace } from '../utils/array'
 import { logError } from '../utils/logger'
 import { isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isScene, isTresCamera, isTresInstance, isTresPrimitive, isUndefined, isVectorLike } from '../utils/is'
@@ -11,7 +11,7 @@ import { camel } from '../utils/string'
 import { createRetargetingProxy } from '../utils/primitive/createRetargetingProxy'
 import { catalogue } from './catalogue'
 import { attachOrDefault } from './catalogueOptions'
-import { isNonArrayObject, isReplaceable, isWritableProp, tresOwnedValue } from './replaceableValues'
+import { isCloneable, isNonArrayObject, isReplaceable, isWritableProp, tresOwnedValue } from './replaceableValues'
 import { isSupportedPointerEvent, pointerEventsMapVueToThree } from '../utils/pointerEvents'
 
 export interface TresCustomRendererOptions {
@@ -44,6 +44,42 @@ interface CommentNode {
 }
 
 type NodeType = TresObject | TextNode | CommentNode | undefined
+
+// What a field held before each bound prop first wrote it, kept on the object itself as `__tres` is, so it
+// outlives a rebuilt `__tres` and stays with its object when a primitive swaps objects. Several props can write
+// one field (e.g. a child's `color` and its parent's `material-color`), so a field keeps one record per prop.
+const ORIGINALS = Symbol('tres originals')
+
+interface Original { prop: string, value: unknown, snapshot?: object }
+interface WithOriginals { [ORIGINALS]?: Record<string, Original[] | undefined> }
+
+const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, snapshot?: object) => {
+  const owner = (isTresPrimitive(root) ? root.object : root) as WithOriginals
+  const originals = (owner[ORIGINALS] ??= {})[key] ??= []
+  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, snapshot }) }
+}
+
+// Puts back what the field held before `prop` first wrote it, and tells whether there was a record.
+// A prop bound later still holds the field, so it inherits the record instead.
+const restore = (root: Record<string, unknown>, key: string, prop: string) => {
+  const owner = (isTresPrimitive(root) ? root.object : root) as WithOriginals
+  const originals = owner[ORIGINALS]?.[key]
+  const index = originals?.findIndex(original => original.prop === prop) ?? -1
+  if (index < 0) { return false }
+
+  const [original] = originals!.splice(index, 1)
+  const later = originals![index]
+  if (later) {
+    later.value = original.value
+    later.snapshot = original.snapshot
+    return true
+  }
+
+  if (original.snapshot && isCopyable(original.value)) { original.value.copy(original.snapshot) }
+  if (root[key] !== original.value) { root[key] = original.value }
+
+  return true
+}
 
 // Writes into `target` where it implements a math interface (it can be read-only), else assigns to `root[key]`.
 const writeValue = (root: Record<string, unknown>, key: string, target: unknown, value: any) => {
@@ -362,24 +398,6 @@ export const nodeOps = ({
     }
   }
 
-  // Callbacks a bound `on*` prop replaced, per object, to put back once the prop is removed.
-  // Some are the class's, others are set per instance (e.g. `Reflector`'s `onBeforeRender`).
-  const replacedCallbacks = new WeakMap<object, Map<string, unknown>>()
-
-  function patchCallback(root: Record<string, unknown>, key: string, value: unknown) {
-    const owner = isTresPrimitive(root) ? root.object : root
-    let replaced = replacedCallbacks.get(owner)
-    if (isFunction(value)) {
-      if (!replaced) { replacedCallbacks.set(owner, replaced = new Map()) }
-      if (!replaced.has(key)) { replaced.set(key, root[key]) }
-      root[key] = value
-    }
-    else if (replaced?.has(key)) {
-      root[key] = replaced.get(key)
-      replaced.delete(key)
-    }
-  }
-
   function patchProp(node: TresObject, prop: string, prevValue: any, nextValue: any) {
     if (!node) { return }
 
@@ -478,18 +496,28 @@ export const nodeOps = ({
     let value = nextValue
     if (value === '') { value = true }
 
-    // NOTE: Vue passes `null` when a bound prop is removed. Math props can't
-    // hold it (and `position` & co. are read-only), so reset them to the default.
-    if (value == null && isCopyable(target)) {
-      const defaultValue = getDefaultInstance(root)?.[finalKey]
-      if (isCopyable(defaultValue)) { target.copy(defaultValue) }
-      invalidateInstance(node as TresObject)
-      return
+    // NOTE: Vue passes a nullish value when a bound prop is removed, and when it is bound nullish at mount.
+    // The prop gets back what it held before Tres first wrote it. Without a record, a math prop keeps its value
+    // (`position` & co. are read-only, so it can't hold `null`), unless it holds the user's object.
+    if (value == null) {
+      if (restore(root, finalKey, key)) {
+        invalidateInstance(node as TresObject)
+        return
+      }
+      if (isCopyable(target) && !isReplaceable(root, finalKey, target, prevValue, node.__tres)) { return }
     }
+
     // NOTE: `on*` props are callbacks three calls itself (e.g. `onBeforeCompile`), never call them.
     // Issue: https://github.com/Tresjs/tres/issues/360
     if (/^on[A-Z]/.test(finalKey) && !isSupportedPointerEvent(prop)) {
-      patchCallback(root, finalKey, value)
+      if (isFunction(value)) {
+        remember(root, finalKey, key, target)
+        root[finalKey] = value
+      }
+      else {
+        restore(root, finalKey, key)
+      }
+
       invalidateInstance(node as TresObject)
       return
     }
@@ -507,6 +535,12 @@ export const nodeOps = ({
     // NOTE: A pierced prop shares an object it gets, as `:uniforms-uTime-value="vec"` must follow later changes to `vec`.
     const shared = pierced && isNonArrayObject(value) && isWritableProp(root, finalKey)
     const replaceable = !shared && isReplaceable(root, finalKey, target, prevValue, node.__tres)
+    // NOTE: A first bind records what it changes. Only a write into the object Tres found needs a snapshot of it.
+    if (prevValue == null && value != null && target !== value && (isCopyable(target) || isCopyable(value))) {
+      const snapshot = !shared && !replaceable && isCopyable(target) && isCloneable(target) ? target.clone() : undefined
+      remember(root, finalKey, key, target, snapshot)
+    }
+
     if (shared || (replaceable && (value == null || isNonArrayObject(value)))) {
       root[finalKey] = value
     }
