@@ -719,6 +719,34 @@ describe('nodeOps', () => {
       expect(color.getHex()).toBe(0xFF0000)
     })
 
+    describe('when a prop gets an empty string', () => {
+      it('turns it into `true`, as a bare attribute', () => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+
+        // Test
+        nodeOps.patchProp(node, 'material-wireframe', null, '')
+
+        // Assert
+        expect(node.material.wireframe).toBe(true)
+      })
+
+      it.each([
+        ['direct', 'name'],
+        ['pierced', 'material-name'],
+      ])('keeps it for a string field, through a %s prop', (_, prop) => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(node, prop, null, 'label')
+
+        // Test
+        nodeOps.patchProp(node, prop, 'label', '')
+
+        // Assert
+        expect(prop === 'name' ? node.name : node.material.name).toBe('')
+      })
+    })
+
     describe('when a pierced prop gets an object', () => {
       it('shares it when the field is writable', () => {
         // Setup

@@ -525,7 +525,8 @@ export const nodeOps = ({
       target = root?.[finalKey] as Record<string, unknown>
     }
     let value = nextValue
-    if (value === '') { value = true }
+    // NOTE: Vue passes `''` for a bare attribute (`<TresMesh cast-shadow />`) and for `name=""` alike.
+    if (value === '' && typeof target !== 'string') { value = true }
 
     // NOTE: Vue passes a nullish value when a bound prop is removed, and when it is bound nullish at mount.
     // The prop gets back what it held before Tres first wrote it. Without a record, a math prop keeps its value
