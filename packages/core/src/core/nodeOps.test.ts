@@ -1076,6 +1076,18 @@ describe('nodeOps', () => {
       expect(-2 / camera.projectionMatrix.elements[10]).toBeCloseTo(80 - camera.near)
     })
 
+    it('updates the projection matrix of a camera inside another camera', () => {
+      // Setup
+      const camera = new THREE.PerspectiveCamera(50, 1)
+      const arrayCamera = nodeOps.createElement('ArrayCamera', undefined, undefined, { args: [[camera]] })!
+
+      // Test
+      nodeOps.patchProp(arrayCamera, 'cameras-0-fov', null, 90)
+
+      // Assert
+      expect(camera.projectionMatrix.elements[5]).toBeCloseTo(1)
+    })
+
     it('does not patch/traverse pierced props of existing dashed properties', async () => {
     // Setup
       const node = nodeOps.createElement('Mesh')!

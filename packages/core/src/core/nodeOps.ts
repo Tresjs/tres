@@ -599,10 +599,11 @@ export const nodeOps = ({
     if (isTresCamera(node)) {
       node.updateProjectionMatrix()
     }
+
     // NOTE: The pierced path may land on a nested camera, e.g. a light's
-    // `shadow-camera-*`. Three only recomputes that projection when the
-    // shadow map is first allocated, so later changes are lost without this.
-    else if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) {
+    // `shadow-camera-*` or an `ArrayCamera`'s `cameras-0-*`. Three only recomputes a shadow
+    // camera's projection when the shadow map is first allocated, so later changes are lost without this.
+    if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) {
       root.updateProjectionMatrix()
     }
 
