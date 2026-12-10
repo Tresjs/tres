@@ -54,13 +54,18 @@ const ABSENT = Symbol('absent')
 
 // `fields` is for a method that registers a callback (e.g. `onUpload`): the own fields its call changed, as they were.
 interface Original { prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown> }
-interface WithOriginals { [ORIGINALS]?: Record<string, Original[] | undefined> }
+type Originals = Record<string, Original[] | undefined>
+interface WithOriginals { [ORIGINALS]?: Originals }
 
 const ownerOf = (root: Record<string, unknown>) => (isTresPrimitive(root) ? root.object : root) as Record<string | symbol, unknown> & WithOriginals
 
+// A sealed or frozen object can't hold the records, so its props keep their value when removed.
 const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown>) => {
   const owner = ownerOf(root)
-  const originals = (owner[ORIGINALS] ??= {})[key] ??= []
+  if (!Object.isExtensible(owner)) { return }
+
+  // Without a prototype, a field named like an `Object.prototype` key (e.g. `toString`) has no record yet.
+  const originals = (owner[ORIGINALS] ??= Object.create(null) as Originals)[key] ??= []
   if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, snapshot, fields }) }
 }
 
@@ -575,7 +580,7 @@ export const nodeOps = ({
     const shared = pierced && isNonArrayObject(value) && isWritableProp(root, finalKey)
     const replaceable = !shared && isReplaceable(root, finalKey, target, prevValue, node.__tres)
     // NOTE: A first bind records what it changes. Only a write into the object Tres found needs a snapshot of it.
-    if (prevValue == null && value != null && target !== value && (isCopyable(target) || isCopyable(value))) {
+    if (prevValue == null && value != null && (isCopyable(target) || isCopyable(value))) {
       const snapshot = !shared && !replaceable && isCopyable(target) && isCloneable(target) ? target.clone() : undefined
       remember(root, finalKey, key, target, snapshot)
     }

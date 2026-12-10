@@ -801,6 +801,18 @@ describe('nodeOps', () => {
       })
     })
 
+    it('writes into a field of a sealed object', () => {
+      // Setup
+      const material = nodeOps.createElement('ShaderMaterial')!
+      nodeOps.patchProp(material, 'uniforms', null, { uMouse: Object.seal({ value: new THREE.Vector2() }) })
+
+      // Test
+      nodeOps.patchProp(material, 'uniforms-uMouse-value', null, [1, 2])
+
+      // Assert
+      expect(material.uniforms.uMouse.value.toArray()).toEqual([1, 2])
+    })
+
     it('calls pierced methods on the object they belong to', () => {
       // Setup
       const node = nodeOps.createElement('Mesh')!
@@ -1423,6 +1435,33 @@ describe('nodeOps', () => {
 
         // Assert
         expect(group.position.toArray()).toEqual([1, 2, 3])
+      })
+
+      it('puts back a primitive\'s own value when the prop started out as that same object', () => {
+        // Setup
+        const group = new THREE.Group()
+        group.position.set(1, 2, 3)
+        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
+        nodeOps.patchProp(primitive, 'position', null, group.position)
+        nodeOps.patchProp(primitive, 'position', group.position, [4, 5, 6])
+
+        // Test
+        nodeOps.patchProp(primitive, 'position', [4, 5, 6], null)
+
+        // Assert
+        expect(group.position.toArray()).toEqual([1, 2, 3])
+      })
+
+      it('ignores a nullish prop named after an `Object.prototype` key', () => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(node, 'position', null, [1, 2, 3])
+
+        // Test
+        const patch = () => nodeOps.patchProp(node, 'to-string', null, undefined)
+
+        // Assert
+        expect(patch).not.toThrow()
       })
 
       it('puts back the original of a class that needs `args`', () => {
