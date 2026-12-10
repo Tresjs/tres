@@ -11,7 +11,7 @@ import { camel } from '../utils/string'
 import { createRetargetingProxy } from '../utils/primitive/createRetargetingProxy'
 import { catalogue } from './catalogue'
 import { attachOrDefault } from './catalogueOptions'
-import { isNonArrayObject, isReplaceable, tresOwnedValue } from './replaceableValues'
+import { isNonArrayObject, isReplaceable, isWritableProp, tresOwnedValue } from './replaceableValues'
 import { isSupportedPointerEvent, pointerEventsMapVueToThree } from '../utils/pointerEvents'
 
 export interface TresCustomRendererOptions {
@@ -468,7 +468,8 @@ export const nodeOps = ({
 
     // Traverse pierced props (e.g. foo-bar=value => foo.bar = value)
     // NOTE: Only the owner and key change, the value is then set like any other prop.
-    if (key.includes('-') && target === undefined) {
+    const pierced = key.includes('-') && target === undefined
+    if (pierced) {
       const resolved = resolve(root, key)
       root = resolved.target
       finalKey = resolved.key
@@ -503,8 +504,10 @@ export const nodeOps = ({
       return
     }
 
-    const replaceable = isReplaceable(root, finalKey, target, prevValue, node.__tres)
-    if (replaceable && (value == null || isNonArrayObject(value))) {
+    // NOTE: A pierced prop shares an object it gets, as `:uniforms-uTime-value="vec"` must follow later changes to `vec`.
+    const shared = pierced && isNonArrayObject(value) && isWritableProp(root, finalKey)
+    const replaceable = !shared && isReplaceable(root, finalKey, target, prevValue, node.__tres)
+    if (shared || (replaceable && (value == null || isNonArrayObject(value)))) {
       root[finalKey] = value
     }
     else {

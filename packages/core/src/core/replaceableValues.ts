@@ -28,7 +28,7 @@ const isCloneable = (value: object): value is Cloneable =>
   'clone' in value && typeof value.clone === 'function'
 
 // `Object3D` defines `position`, `rotation`, `quaternion` and `scale` as read-only own properties.
-const isWritableProp = (object: object, key: string) => {
+export const isWritableProp = (object: object, key: string) => {
   // A primitive is a Proxy over an empty object, so read the descriptor from its `:object`.
   const owner = isTresPrimitive(object) ? object.object : object
   const descriptor = findDescriptor(owner, key)

@@ -719,6 +719,37 @@ describe('nodeOps', () => {
       expect(color.getHex()).toBe(0xFF0000)
     })
 
+    describe('when a pierced prop gets an object', () => {
+      it('shares it when the field is writable', () => {
+        // Setup
+        const material = nodeOps.createElement('ShaderMaterial')!
+        const initial = new THREE.Vector2()
+        const mouse = new THREE.Vector2()
+        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: initial } })
+
+        // Test
+        nodeOps.patchProp(material, 'uniforms-uMouse-value', null, mouse)
+        mouse.set(4, 5)
+
+        // Assert
+        expect(material.uniforms.uMouse.value).toBe(mouse)
+        expect(initial.toArray()).toEqual([0, 0])
+      })
+
+      it('copies it into a read-only field', () => {
+        // Setup
+        const light = nodeOps.createElement('DirectionalLight')!
+        const position = light.shadow.camera.position
+
+        // Test
+        nodeOps.patchProp(light, 'shadow-camera-position', null, new THREE.Vector3(1, 2, 3))
+
+        // Assert
+        expect(light.shadow.camera.position).toBe(position)
+        expect(position.toArray()).toEqual([1, 2, 3])
+      })
+    })
+
     it('calls pierced methods on the object they belong to', () => {
       // Setup
       const node = nodeOps.createElement('Mesh')!
