@@ -1,19 +1,15 @@
 import type { RenderFunction } from '@tresjs/core'
+import type { MRTNode, Node, PassNode } from 'three/webgpu'
 import type { Color } from 'three'
 import { PerspectiveCamera, Vector2 } from 'three'
 import { float } from 'three/tsl'
-import type { Node } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Component, Ref, VNodeChild } from 'vue'
-import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
-import { createStubRenderer, mountInTresContext } from '../../../../core/src/utils/test/tresContext'
+import { defineComponent, h, ref, shallowRef } from 'vue'
+import type { EffectStage, MrtBuffer } from './context'
 import { defineEffect } from './defineEffect'
 import EffectComposer from './EffectComposer.vue'
-
-vi.mock('@pmndrs/pointer-events', async () => {
-  const { Object3D } = await import('three')
-  return { forwardHtmlEvents: () => ({ update: () => {}, destroy: () => {} }), getVoidObject: () => new Object3D() }
-})
+import { createPipelineProbe, flush, mountStubCanvas, unmountStubCanvases } from './test-utils'
 
 const calls: string[] = []
 
@@ -30,18 +26,28 @@ const A = createEffect('A')
 const B = createEffect('B')
 const C = createEffect('C')
 
-const flush = async () => {
-  await nextTick()
-  await nextTick()
-}
+const inputs: Record<string, Node> = {}
+const mrtTextures: Record<string, Node> = {}
+
+const createStagedEffect = (name: string, stage: EffectStage) => defineEffect({
+  name,
+  stage,
+  create: (input) => {
+    calls.push(name)
+    inputs[name] = input
+    return (input as Node).mul(float(1))
+  },
+})
+
+const Bloom = createStagedEffect('Bloom', 'hdr')
+const SMAA = createStagedEffect('SMAA', 'ldr')
+const Grain = createStagedEffect('Grain', 'ldr')
+
+const isRenderOutput = (node: Node | undefined) => (node as { isRenderOutputNode?: boolean } | undefined)?.isRenderOutputNode === true
 
 const mountCanvas = (render: () => VNodeChild) => {
-  // A zero-size canvas never reports ready, so the real loop does not draw with the stub renderer.
-  const domElement = Object.assign(document.createElement('canvas'), { width: 0, height: 0 })
-  const content = ref(false)
-  const mounted = mountInTresContext(() => content.value ? render() : null, { renderer: createStubRenderer({ domElement }) })
+  const mounted = mountStubCanvas(render)
   const { ctx } = mounted
-  ctx.camera.registerCamera(new PerspectiveCamera(), true)
 
   const renderFunctions: RenderFunction[] = []
   const restores: ReturnType<typeof vi.fn>[] = []
@@ -54,11 +60,7 @@ const mountCanvas = (render: () => VNodeChild) => {
   }
   const invalidate = vi.spyOn(ctx.renderer, 'invalidate')
 
-  const show = async () => {
-    content.value = true
-    await flush()
-  }
-  return { ...mounted, show, renderFunctions, restores, invalidate }
+  return { ...mounted, renderFunctions, restores, invalidate }
 }
 
 const mountComposer = async (children: () => VNodeChild[], enabled: Ref<boolean> = ref(true)) => {
@@ -68,7 +70,10 @@ const mountComposer = async (children: () => VNodeChild[], enabled: Ref<boolean>
 }
 
 afterEach(() => {
+  unmountStubCanvases()
   calls.length = 0
+  for (const name of Object.keys(inputs)) { delete inputs[name] }
+  for (const name of Object.keys(mrtTextures)) { delete mrtTextures[name] }
   vi.restoreAllMocks()
 })
 
@@ -197,6 +202,28 @@ describe('effectComposer (WebGPU)', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Shift: the prop "amount" does not match'))
   })
 
+  it('writes a vector prop that changes in place', async () => {
+    const Shift = defineEffect({
+      name: 'Shift',
+      props: { offset: new Vector2(0, 0) },
+      create: (input, { uniforms }) => input.add(uniforms.offset.x),
+    })
+    const tuple = ref<[number, number]>([1, 2])
+    const vector = ref(new Vector2(3, 4))
+    const effects: any[] = []
+    await mountComposer(() => [
+      h(Shift, { offset: tuple.value, ref: (el: any) => { effects[0] = el } }),
+      h(Shift, { offset: vector.value, ref: (el: any) => { effects[1] = el } }),
+    ])
+
+    tuple.value[0] = 5
+    vector.value.y = 6
+    await flush()
+
+    expect(effects[0].uniforms.offset.value.toArray()).toEqual([5, 2])
+    expect(effects[1].uniforms.offset.value.toArray()).toEqual([3, 6])
+  })
+
   it('keeps the color on an invalid color value', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const Tint = defineEffect({
@@ -277,5 +304,171 @@ describe('effectComposer (WebGPU)', () => {
 
     expect(created).toHaveBeenCalledOnce()
     expect(shared).not.toHaveBeenCalled()
+  })
+
+  describe('mRT buffers', () => {
+    const mountMrt = async (children: () => VNodeChild[]) => {
+      const { Probe, passes } = createPipelineProbe()
+      const canvas = mountCanvas(() => [h(EffectComposer, null, () => children()), h(Probe)])
+      await canvas.show()
+      const sceneMrt = () => (passes().scenePass as PassNode).getMRT() as MRTNode | null
+      const buffers = () => Object.keys(sceneMrt()?.outputNodes ?? {})
+      return { ...canvas, passes, sceneMrt, buffers }
+    }
+
+    const createMrtEffect = (name: string, mrt: MrtBuffer[]) => defineEffect({
+      name,
+      mrt,
+      create: (input, { passes }) => {
+        mrtTextures[name] = passes.scenePass.getTextureNode(mrt[0])
+        return input
+      },
+    })
+
+    const Normals = createMrtEffect('Normals', ['normal'])
+    const Edges = createMrtEffect('Edges', ['normal'])
+    const Blur = createMrtEffect('Blur', ['velocity'])
+
+    it('renders the scene without MRT when no effect needs a buffer', async () => {
+      const { sceneMrt } = await mountMrt(() => [h(A), h(Bloom)])
+
+      expect(sceneMrt()).toBeNull()
+    })
+
+    it('adds a buffer that two effects need once, to the one scene pass', async () => {
+      const { passes, buffers } = await mountMrt(() => [h(Normals), h(Edges)])
+      const sceneTextures = (passes().scenePass as PassNode).renderTarget.textures
+
+      expect(buffers()).toEqual(['output', 'normal'])
+      expect(mrtTextures.Normals).toBe(mrtTextures.Edges)
+      expect(sceneTextures).toContain((mrtTextures.Normals as unknown as { value: unknown }).value)
+      expect(Object.values(passes()).filter(pass => (pass as PassNode).isPassNode)).toHaveLength(1)
+    })
+
+    it('removes a buffer with the last effect that needs it', async () => {
+      const showBlur = ref(true)
+      const showNormals = ref(true)
+      const { buffers, sceneMrt } = await mountMrt(() => [showNormals.value ? h(Normals) : null, showBlur.value ? h(Blur) : null])
+      expect(buffers()).toEqual(['output', 'normal', 'velocity'])
+
+      showBlur.value = false
+      await flush()
+      expect(buffers()).toEqual(['output', 'normal'])
+
+      showNormals.value = false
+      await flush()
+      expect(sceneMrt()).toBeNull()
+    })
+
+    it('keeps the buffers when the scene pass is created again for a new camera', async () => {
+      const { ctx, buffers } = await mountMrt(() => [h(Normals)])
+
+      ctx.camera.registerCamera(new PerspectiveCamera(), true)
+      await flush()
+
+      expect(buffers()).toEqual(['output', 'normal'])
+    })
+
+    it('warns about an unknown buffer and ignores it', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const Depth = defineEffect({ name: 'Depth', mrt: ['depth' as MrtBuffer, 'normal'], create: input => input })
+      const { buffers } = await mountMrt(() => [h(Depth)])
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Depth: "depth" is not an MRT buffer'))
+      expect(buffers()).toEqual(['output', 'normal'])
+    })
+  })
+
+  describe('hDR / LDR stages', () => {
+    const mountStaged = async (children: () => VNodeChild[]) => {
+      const { Probe, pipeline } = createPipelineProbe()
+      const canvas = mountCanvas(() => [h(EffectComposer, null, () => children()), h(Probe)])
+      await canvas.show()
+      return { ...canvas, pipeline }
+    }
+
+    it.each([
+      ['HDR first', () => [h(Bloom), h(SMAA)]],
+      ['LDR first', () => [h(SMAA), h(Bloom)]],
+    ])('runs the HDR effect before tone mapping and the LDR effect after it (%s)', async (_, children) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { pipeline } = await mountStaged(children)
+
+      expect(calls).toEqual(['Bloom', 'SMAA'])
+      expect(isRenderOutput(inputs.Bloom)).toBe(false)
+      expect(isRenderOutput(inputs.SMAA)).toBe(true)
+      expect(pipeline()?.outputColorTransform).toBe(false)
+    })
+
+    it('reads tone mapping and color space from the renderer', async () => {
+      await mountStaged(() => [h(Bloom), h(SMAA)])
+      const output = inputs.SMAA as unknown as { getToneMapping: () => unknown, outputColorSpace: unknown }
+
+      expect(output.getToneMapping()).toBeNull()
+      expect(output.outputColorSpace).toBeNull()
+    })
+
+    it('keeps slot order inside each stage', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await mountStaged(() => [h(Grain), h(A), h(SMAA), h(Bloom)])
+
+      expect(calls).toEqual(['A', 'Bloom', 'Grain', 'SMAA'])
+      expect(isRenderOutput(inputs.Grain)).toBe(true)
+      expect(inputs.SMAA).not.toBe(inputs.Grain)
+    })
+
+    it('warns when an LDR effect comes before an HDR effect in the slot', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await mountStaged(() => [h(SMAA), h(Bloom)])
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('an LDR effect comes before an HDR effect'))
+    })
+
+    it('warns once while the slot order stays wrong, and again after it was fixed and broken', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const stageWarnings = () => warn.mock.calls.filter(([message]) => String(message).includes('an LDR effect comes before')).length
+      const showA = ref(false)
+      const order = ref<'wrong' | 'right'>('wrong')
+      await mountStaged(() => [
+        ...(order.value === 'wrong' ? [h(SMAA, { key: 'SMAA' }), h(Bloom, { key: 'Bloom' })] : [h(Bloom, { key: 'Bloom' }), h(SMAA, { key: 'SMAA' })]),
+        showA.value ? h(A, { key: 'A' }) : null,
+      ])
+      expect(stageWarnings()).toBe(1)
+
+      showA.value = true
+      await flush()
+      expect(stageWarnings()).toBe(1)
+
+      order.value = 'right'
+      showA.value = false
+      await flush()
+      order.value = 'wrong'
+      await flush()
+      expect(stageWarnings()).toBe(2)
+    })
+
+    it('does not warn when the slot order matches the stages', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await mountStaged(() => [h(Bloom), h(SMAA), h(Grain)])
+
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('an LDR effect comes before'))
+    })
+
+    it('keeps the default output transform without LDR effects, and switches when one is added or removed', async () => {
+      const showSMAA = ref(false)
+      const { pipeline } = await mountStaged(() => [h(Bloom), showSMAA.value ? h(SMAA) : null])
+
+      expect(isRenderOutput(inputs.Bloom)).toBe(false)
+      expect(pipeline()?.outputColorTransform).toBe(true)
+
+      showSMAA.value = true
+      await flush()
+      expect(isRenderOutput(inputs.SMAA)).toBe(true)
+      expect(pipeline()?.outputColorTransform).toBe(false)
+
+      showSMAA.value = false
+      await flush()
+      expect(pipeline()?.outputColorTransform).toBe(true)
+    })
   })
 })

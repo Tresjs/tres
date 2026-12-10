@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { useAnimations } from '@tresjs/cientos/webgpu'
 
 const props = defineProps<{
-    nodes: Record<string, any>
-    state: Record<string, any>
+  nodes: Record<string, any>
+  state: Record<string, any>
 }>()
 
-const dog = computed(() => props.nodes['Rig_Dog'])
+const dog = computed(() => props.nodes.Rig_Dog)
 
 const { actions } = useAnimations(props.state.animations, dog.value)
 
@@ -15,5 +16,5 @@ currentAction?.play()
 </script>
 
 <template>
-    <primitive name="Dog" :object="dog" />
+  <primitive name="Dog" :object="dog" />
 </template>

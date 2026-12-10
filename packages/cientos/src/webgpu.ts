@@ -48,18 +48,21 @@ export * from './core/abstractions/useSurfaceSampler'
 export * from './core/controls'
 export * from './core/debug-performance'
 export { CircleShadow, RandomizedLights } from './core/light-shadow'
+export { default as ContactShadows } from './core/light-shadow/ContactShadows/webgpu.vue'
 
 export * from './core/loaders'
 export { default as HolographicMaterial } from './core/materials/holographicMaterial/webgpu.vue'
 export { default as MeshDiscardMaterial } from './core/materials/meshDiscardMaterial/webgpu.vue'
 export { default as MeshGlassMaterial } from './core/materials/meshGlassMaterial/webgpu.vue'
+export { default as MeshPortalMaterial } from './core/materials/meshPortalMaterial/webgpu.vue'
+export { default as MeshReflectionMaterial } from './core/materials/meshReflectionMaterial/webgpu.vue'
+export { default as MeshTransmissionMaterial } from './core/materials/meshTransmissionMaterial/webgpu.vue'
 export { default as MeshWobbleMaterial } from './core/materials/meshWobbleMaterial/webgpu.vue'
 export { default as PointMaterial } from './core/materials/pointMaterial/webgpu.vue'
 export * from './core/miscellaneous'
 export {
   AnimatedSprite,
   CubeCamera,
-  Fbo,
   GradientTexture,
   MarchingCube,
   MarchingCubes,
@@ -68,7 +71,8 @@ export {
 } from './core/objects'
 export { default as Html } from './core/objects/Html/webgpu.vue'
 export { default as Image } from './core/objects/Image/webgpu.vue'
-export * from './core/objects/useFBO'
+export * from './core/objects/useFBO/useFBO.webgpu'
+export { default as Fbo } from './core/objects/useFBO/webgpu.vue'
 
 export {
   Box,
