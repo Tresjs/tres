@@ -784,6 +784,23 @@ describe('nodeOps', () => {
       })
     })
 
+    describe('when a field holds a typed array', () => {
+      it.each([
+        ['of the same length', [1, 2, 3]],
+        ['of another length', [1, 5, 3, 4]],
+      ])('assigns an array %s to it', (_, weights) => {
+        // Setup
+        const material = nodeOps.createElement('ShaderMaterial')!
+        nodeOps.patchProp(material, 'uniforms', null, { uWeights: { value: new Float32Array(3) } })
+
+        // Test
+        nodeOps.patchProp(material, 'uniforms-uWeights-value', null, weights)
+
+        // Assert
+        expect(material.uniforms.uWeights.value).toEqual(weights)
+      })
+    })
+
     it('calls pierced methods on the object they belong to', () => {
       // Setup
       const node = nodeOps.createElement('Mesh')!
