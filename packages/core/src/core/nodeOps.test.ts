@@ -812,6 +812,19 @@ describe('nodeOps', () => {
       expect(node.position.toArray()).toEqual([1, 2, 3])
     })
 
+    it('never calls a method with a nullish value', () => {
+      // Setup
+      const node = nodeOps.createElement('Mesh')!
+      nodeOps.patchProp(node, 'position-set', null, [1, 2, 3])
+
+      // Test
+      nodeOps.patchProp(node, 'position-set', [1, 2, 3], null)
+
+      // Assert
+      expect(node.position.toArray()).toEqual([1, 2, 3])
+      expect(() => nodeOps.patchProp(node, 'look-at', null, undefined)).not.toThrow()
+    })
+
     it('requests a frame after calling a method', async () => {
       // Setup
       const invalidate = vi.fn()
@@ -966,6 +979,23 @@ describe('nodeOps', () => {
       // Assert
       expect(attribute.onUpload).toBe(onUpload)
       expect(attribute.onUploadCallback).toBe(callback)
+      expect(callback).not.toHaveBeenCalled()
+    })
+
+    it('puts back what an `on*` method registered when its prop is removed', () => {
+      // Setup
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry())
+      const attribute = mesh.geometry.attributes.position
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: mesh })!
+      const callback = vi.fn()
+      nodeOps.patchProp(primitive, 'geometry-attributes-position-onUpload', null, callback)
+
+      // Test
+      nodeOps.patchProp(primitive, 'geometry-attributes-position-onUpload', callback, null)
+
+      // Assert
+      expect(Object.hasOwn(attribute, 'onUploadCallback')).toBe(false)
+      expect(() => attribute.onUploadCallback()).not.toThrow()
       expect(callback).not.toHaveBeenCalled()
     })
 

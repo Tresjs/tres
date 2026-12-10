@@ -49,20 +49,25 @@ type NodeType = TresObject | TextNode | CommentNode | undefined
 // outlives a rebuilt `__tres` and stays with its object when a primitive swaps objects. Several props can write
 // one field (e.g. a child's `color` and its parent's `material-color`), so a field keeps one record per prop.
 const ORIGINALS = Symbol('tres originals')
+// Marks a field that a registering call added, so putting it back deletes it.
+const ABSENT = Symbol('absent')
 
-interface Original { prop: string, value: unknown, snapshot?: object }
+// `fields` is for a method that registers a callback (e.g. `onUpload`): the own fields its call changed, as they were.
+interface Original { prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown> }
 interface WithOriginals { [ORIGINALS]?: Record<string, Original[] | undefined> }
 
-const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, snapshot?: object) => {
-  const owner = (isTresPrimitive(root) ? root.object : root) as WithOriginals
+const ownerOf = (root: Record<string, unknown>) => (isTresPrimitive(root) ? root.object : root) as Record<string | symbol, unknown> & WithOriginals
+
+const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, snapshot?: object, fields?: Record<string, unknown>) => {
+  const owner = ownerOf(root)
   const originals = (owner[ORIGINALS] ??= {})[key] ??= []
-  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, snapshot }) }
+  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, snapshot, fields }) }
 }
 
 // Puts back what the field held before `prop` first wrote it, and tells whether there was a record.
 // A prop bound later still holds the field, so it inherits the record instead.
 const restore = (root: Record<string, unknown>, key: string, prop: string) => {
-  const owner = (isTresPrimitive(root) ? root.object : root) as WithOriginals
+  const owner = ownerOf(root)
   const originals = owner[ORIGINALS]?.[key]
   const index = originals?.findIndex(original => original.prop === prop) ?? -1
   if (index < 0) { return false }
@@ -72,6 +77,16 @@ const restore = (root: Record<string, unknown>, key: string, prop: string) => {
   if (later) {
     later.value = original.value
     later.snapshot = original.snapshot
+    if (original.fields) { later.fields = { ...later.fields, ...original.fields } }
+    return true
+  }
+
+  if (original.fields) {
+    for (const [field, value] of Object.entries(original.fields)) {
+      if (value === ABSENT) { delete owner[field] }
+      else { owner[field] = value }
+    }
+
     return true
   }
 
@@ -88,9 +103,8 @@ const THREE_CALLBACKS = new Set(['onBeforeRender', 'onAfterRender', 'onBeforeSha
 // A function set on the instance itself (e.g. `Reflector`'s `onBeforeRender`) or an empty field is a slot.
 const isCallbackSlot = (root: Record<string, unknown>, key: string, current: unknown, value: unknown) => {
   if (!isFunction(current)) { return isFunction(value) }
-  const owner = isTresPrimitive(root) ? root.object as object : root
 
-  return THREE_CALLBACKS.has(key) || Object.hasOwn(owner, key)
+  return THREE_CALLBACKS.has(key) || Object.hasOwn(ownerOf(root), key)
 }
 
 // Writes into `target` where it implements a math interface (it can be read-only), else assigns to `root[key]`.
@@ -535,10 +549,23 @@ export const nodeOps = ({
     }
     // Set prop, prefer atomic methods if applicable
     if (isFunction(target)) {
-      // don't call pointer event callback functions
-      if (!isSupportedPointerEvent(prop)) {
+      // don't call pointer event callback functions, nor a method with nothing to pass (a removed or nullish prop)
+      if (!isSupportedPointerEvent(prop) && value != null) {
+        // NOTE: A first bind of an `on*` method registers a callback, so it records the own fields the call changes.
+        const before = prevValue == null && /^on[A-Z]/.test(finalKey) ? { ...ownerOf(root) } : undefined
+
         if (Array.isArray(value)) { target.call(root, ...value) }
         else { target.call(root, value) }
+
+        if (before) {
+          const owner = ownerOf(root)
+          const fields: Record<string, unknown> = {}
+          for (const field of Object.keys(owner)) {
+            if (owner[field] !== before[field]) { fields[field] = Object.hasOwn(before, field) ? before[field] : ABSENT }
+          }
+
+          remember(root, finalKey, key, undefined, undefined, fields)
+        }
       }
       invalidateInstance(node as TresObject)
       return
