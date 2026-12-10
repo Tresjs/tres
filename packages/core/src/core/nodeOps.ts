@@ -6,7 +6,7 @@ import type { ElementNamespace, RendererOptions } from 'vue'
 import { attach, doRemoveDeregister, doRemoveDetach, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
 import { filterInPlace } from '../utils/array'
 import { logError } from '../utils/logger'
-import { isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isScene, isTresCamera, isTresInstance, isTresPrimitive, isUndefined, isVectorLike } from '../utils/is'
+import { isCamera, isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isOrthographicCamera, isPerspectiveCamera, isScene, isTresCamera, isTresInstance, isTresPrimitive, isUndefined, isVectorLike } from '../utils/is'
 import { camel } from '../utils/string'
 import { createRetargetingProxy } from '../utils/primitive/createRetargetingProxy'
 import { catalogue } from './catalogue'
@@ -553,7 +553,8 @@ export const nodeOps = ({
       remember(root, finalKey, key, target, snapshot)
     }
 
-    if (shared || (replaceable && (value == null || isNonArrayObject(value)))) {
+    // NOTE: A plain value (a number, a boolean, a string) replaces another as is, without the math checks of `writeValue`.
+    if (shared || (replaceable && (value == null || isNonArrayObject(value))) || typeof target !== 'object') {
       root[finalKey] = value
     }
     else {
@@ -568,7 +569,7 @@ export const nodeOps = ({
     // NOTE: The pierced path may land on a nested camera, e.g. a light's
     // `shadow-camera-*`. Three only recomputes that projection when the
     // shadow map is first allocated, so later changes are lost without this.
-    else if (root !== node && isTresCamera(root)) {
+    else if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) {
       root.updateProjectionMatrix()
     }
 
