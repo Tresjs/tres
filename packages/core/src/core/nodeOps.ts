@@ -131,6 +131,14 @@ const isCallbackSlot = (root: Record<string, unknown>, key: string, current: unk
   return THREE_CALLBACKS.has(key) || Object.hasOwn(ownerOf(root), key)
 }
 
+// Recomputes the projection of a camera a prop changed: the node itself, or a nested camera the pierced path landed on,
+// e.g. a light's `shadow-camera-*` or an `ArrayCamera`'s `cameras-0-*`. Three only recomputes a shadow camera's
+// projection when the shadow map is first allocated, so later changes are lost without this.
+const updateProjections = (node: TresObject, root: Record<string, unknown>) => {
+  if (isTresCamera(node)) { node.updateProjectionMatrix() }
+  if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) { root.updateProjectionMatrix() }
+}
+
 // Writes into `target` where it implements a math interface (it can be read-only), else assigns to `root[key]`.
 const writeValue = (root: Record<string, unknown>, key: string, target: unknown, value: any) => {
   // Layers must be written to the mask property
@@ -544,6 +552,17 @@ export const nodeOps = ({
       target = root?.[finalKey] as Record<string, unknown>
     }
     let value = nextValue
+
+    // NOTE: A number or a boolean replacing a plain value (e.g. `:rotation-y` every frame) is assigned as is, without
+    // the checks below for removed props, callbacks, methods and objects.
+    const plain = typeof value === 'number' || typeof value === 'boolean'
+    if (plain && (typeof prevValue !== 'object' || prevValue === null) && typeof target !== 'object' && typeof target !== 'function') {
+      root[finalKey] = value
+      updateProjections(node, root)
+      invalidateInstance(node as TresObject)
+      return
+    }
+
     // NOTE: Vue passes `''` for a bare attribute (`<TresMesh cast-shadow />`) and for `name=""` alike.
     if (value === '' && typeof target !== 'string') { value = true }
 
@@ -630,18 +649,7 @@ export const nodeOps = ({
     }
 
     markNodeMaterialForRecompile(root, prevValue, value)
-
-    if (isTresCamera(node)) {
-      node.updateProjectionMatrix()
-    }
-
-    // NOTE: The pierced path may land on a nested camera, e.g. a light's
-    // `shadow-camera-*` or an `ArrayCamera`'s `cameras-0-*`. Three only recomputes a shadow
-    // camera's projection when the shadow map is first allocated, so later changes are lost without this.
-    if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) {
-      root.updateProjectionMatrix()
-    }
-
+    updateProjections(node, root)
     invalidateInstance(node as TresObject)
   }
 
