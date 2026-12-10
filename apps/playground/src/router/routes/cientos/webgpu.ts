@@ -119,7 +119,7 @@ export const webgpuRoutes = [
   },
   {
     path: '/cientos/webgpu/accumulative-shadows',
-    name: 'AccumulativeShadows (WebGPU, not exported yet)',
+    name: 'AccumulativeShadows (WebGPU, TSL port)',
     component: () => import('@/pages/cientos/webgpu/AccumulativeShadowsDemo.vue'),
   },
   {
