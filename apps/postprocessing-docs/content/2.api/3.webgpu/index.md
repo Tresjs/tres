@@ -3,7 +3,9 @@ title: WebGPU
 description: EffectComposer, defineEffect and the built-in effects for the WebGPU TresCanvas.
 ---
 
-`@tresjs/post-processing/webgpu` composes TSL effects with three's `RenderPipeline`. Use it with the `TresCanvas` from `@tresjs/core/webgpu`.
+`@tresjs/post-processing/webgpu` composes WebGPU effects with three's `RenderPipeline`. Use it with the `TresCanvas` from `@tresjs/core/webgpu`.
+
+To move from the WebGL components, or to write your first effect, read the [WebGPU guide](/getting-started/webgpu). It has the WebGL → WebGPU mapping table and the list of effects that are only in the WebGL families.
 
 ::note
 `/webgpu` needs `three` r183 or newer and `@tresjs/core` v5.11 or newer (for `useRenderPipeline`). The root entry still supports `three` r169 and newer.
@@ -42,7 +44,7 @@ import { Bloom, EffectComposer, SMAA } from '@tresjs/post-processing/webgpu'
 
 The prop names and defaults follow the three TSL node, not the WebGL components. A WebGL prop is missing when the TSL node has no parameter for it. Each effect page lists the differences and the reason for each.
 
-For an effect that is not in the list, write your own with [`defineEffect`](#defineeffect).
+For an effect that is not in the list, write your own with [`defineEffect`](#defineeffect). The guide lists [the effects that are only in the WebGL families](/getting-started/webgpu#which-effects-are-available).
 
 ## EffectComposer
 
@@ -121,44 +123,6 @@ const Posterize = defineEffect({
 })
 ```
 
-## Example: pixelation
-
-::DocsDemo
-  ::WebgpuPixelation
-  ::
-::
-
-This custom effect wraps the `pixelationPass` node from three. Its uniforms go directly to the node, so the sliders change the effect and do not build the graph again.
-
-```vue
-<script setup lang="ts">
-import { TresCanvas } from '@tresjs/core/webgpu'
-import { defineEffect, EffectComposer } from '@tresjs/post-processing/webgpu'
-import { pixelationPass } from 'three/addons/tsl/display/PixelationPassNode.js'
-
-const Pixelation = defineEffect({
-  name: 'Pixelation',
-  props: { pixelSize: 6, normalEdgeStrength: 0.3, depthEdgeStrength: 0.4 },
-  create: (_input, { scene, camera, uniforms }) =>
-    pixelationPass(scene, camera, uniforms.pixelSize, uniforms.normalEdgeStrength, uniforms.depthEdgeStrength),
-})
-</script>
-
-<template>
-  <TresCanvas>
-    <!-- Your scene -->
-
-    <EffectComposer>
-      <Pixelation :pixel-size="8" />
-    </EffectComposer>
-  </TresCanvas>
-</template>
-```
-
-::note
-`pixelationPass` renders the scene again and does not read `input`. Put it first in the composer. An effect before it has no effect on the output. Effects after it get the pixelated image.
-::
-
 ### MRT buffers
 
 Some effects need more than the scene color, such as normals for ambient occlusion or motion vectors for motion blur. Put the buffers in `mrt`, and read them in `create` with `passes.scenePass.getTextureNode(name)`:
@@ -190,3 +154,41 @@ const EmissiveGlow = defineEffect({
   },
 })
 ```
+
+## Example: pixelation
+
+::DocsDemo
+  ::WebgpuPixelation
+  ::
+::
+
+This effect wraps the `pixelationPass` node from three. Its uniforms go directly to the node, so the sliders change the effect and do not build the graph again.
+
+```vue
+<script setup lang="ts">
+import { TresCanvas } from '@tresjs/core/webgpu'
+import { defineEffect, EffectComposer } from '@tresjs/post-processing/webgpu'
+import { pixelationPass } from 'three/addons/tsl/display/PixelationPassNode.js'
+
+const Pixelation = defineEffect({
+  name: 'Pixelation',
+  props: { pixelSize: 6, normalEdgeStrength: 0.3, depthEdgeStrength: 0.4 },
+  create: (_input, { scene, camera, uniforms }) =>
+    pixelationPass(scene, camera, uniforms.pixelSize, uniforms.normalEdgeStrength, uniforms.depthEdgeStrength),
+})
+</script>
+
+<template>
+  <TresCanvas>
+    <!-- Your scene -->
+
+    <EffectComposer>
+      <Pixelation :pixel-size="8" />
+    </EffectComposer>
+  </TresCanvas>
+</template>
+```
+
+::note
+`pixelationPass` renders the scene again and does not read `input`. Put it first in the composer. An effect before it has no effect on the output. Effects after it get the pixelated image.
+::
