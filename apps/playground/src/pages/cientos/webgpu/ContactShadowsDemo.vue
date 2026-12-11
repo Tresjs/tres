@@ -49,6 +49,9 @@ const meshes = [shallowRef<Mesh>(), shallowRef<Mesh>(), shallowRef<Mesh>()]
 const [boxRef, icoRef, torusRef] = meshes
 const ring = (i: number) => [Math.cos((i / 3) * 2 * Math.PI) * 0.5, 0.5, Math.sin((i / 3) * 2 * Math.PI) * 0.5] as const
 
+// The boxes stand exactly on the shadow plane, and their layout is not symmetric front to back.
+const FLOOR = 0.0001
+
 const intervalId = setInterval(() => {
   if (!animate.value) { return }
   for (const mesh of meshes) {
@@ -61,6 +64,7 @@ onUnmounted(() => clearInterval(intervalId))
 
 const checks = [
   'Three soft shadows on the light grey floor under the box, the icosahedron and the torus knot',
+  'The red box (back) and the small blue box (front) stand on the floor, with the shadow at their own base. No shadow is on the floor where no object is above it',
   'The shadows follow the objects while they spin. A shadow is darker where the object is closer to the floor',
   '`blur` softens the edges. `smooth: false` shows the blocky artifacts of a single blur pass',
   '`color` changes the shadow color. `tint` changes the color at the core of the shadow',
@@ -95,6 +99,15 @@ const checks = [
       <TresMeshNormalMaterial />
     </TresMesh>
 
+    <TresMesh :position="[0, FLOOR + 0.25, -1.6]">
+      <TresBoxGeometry :args="[0.5, 0.5, 0.5]" />
+      <TresMeshBasicMaterial color="red" />
+    </TresMesh>
+    <TresMesh :position="[0.5, FLOOR + 0.1, 1.2]">
+      <TresBoxGeometry :args="[0.2, 0.2, 0.2]" />
+      <TresMeshBasicMaterial color="blue" />
+    </TresMesh>
+
     <component
       :is="ShadowsComponent"
       :width="width"
@@ -109,7 +122,7 @@ const checks = [
       :color="color"
       :tint="tint"
       :depth-write="depthWrite"
-      :position-y="0.0001"
+      :position-y="FLOOR"
     />
   </TresCanvas>
 </template>
