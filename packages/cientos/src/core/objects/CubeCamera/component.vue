@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useLoop, useTres } from '@tresjs/core'
-import type { Group, Texture } from 'three'
+import type { Group, Material, Texture } from 'three'
 import type { CubeCameraOptions } from './useCubeCamera'
 import { useCubeCamera } from './useCubeCamera'
 import { keyProgramByEnvMap } from './keyProgramByEnvMap'
@@ -22,32 +22,39 @@ const { isWebGPU } = useTres()
 
 const { fbo, camera, update, disposeReplacedTargets } = useCubeCamera(props)
 
-const forEachMaterial = (callback: (material: MaterialWithEnvMap) => void) => {
+let assignedTexture: Texture | undefined
+const assignedMaterials = new Set<MaterialWithEnvMap>()
+const forgetMaterial = ({ target }: { target: Material }) => { assignedMaterials.delete(target as MaterialWithEnvMap) }
+
+const setEnvMap = (material: MaterialWithEnvMap, texture: Texture | null) => {
+  material.envMap = texture
+  material.needsUpdate = true
+}
+
+// A material can leave the group or outlive this component, so the group does not contain all of them.
+const clearAssignedTexture = () => assignedMaterials.forEach((material) => {
+  if (material.envMap === assignedTexture) { setEnvMap(material, null) }
+  material.removeEventListener('dispose', forgetMaterial)
+  assignedMaterials.delete(material)
+})
+
+const assignTexture = (texture: Texture) => {
+  if (texture !== assignedTexture) { clearAssignedTexture() }
+  assignedTexture = texture
+
   groupRef.value?.traverse((obj) => {
     if ('material' in obj && typeof obj.material === 'object' && obj.material && 'envMap' in obj.material) {
-      callback(obj.material as MaterialWithEnvMap)
+      const material = obj.material as MaterialWithEnvMap
+      if (material.envMap === texture) { return }
+      if (isWebGPU.value) { keyProgramByEnvMap(material) }
+      setEnvMap(material, texture)
+      assignedMaterials.add(material)
+      material.addEventListener('dispose', forgetMaterial)
     }
   })
 }
 
-let assignedTexture: Texture | undefined
-
-const assignTexture = (texture: Texture) => {
-  forEachMaterial((material) => {
-    if (material.envMap === texture) { return }
-    if (isWebGPU.value) { keyProgramByEnvMap(material) }
-    material.envMap = texture
-    material.needsUpdate = true
-  })
-  assignedTexture = texture
-}
-
-// A material can outlive this component, and its texture is disposed with it.
-onBeforeUnmount(() => forEachMaterial((material) => {
-  if (!assignedTexture || material.envMap !== assignedTexture) { return }
-  material.envMap = null
-  material.needsUpdate = true
-}))
+onBeforeUnmount(clearAssignedTexture)
 
 let count = 0
 

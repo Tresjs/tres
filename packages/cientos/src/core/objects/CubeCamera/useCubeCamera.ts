@@ -36,7 +36,8 @@ export function useCubeCamera(props: CubeCameraOptions) {
   }
 
   const replacedTargets: WebGLCubeRenderTarget[] = []
-  watch(fbo, (_, previous) => { replacedTargets.push(previous) })
+  // Without `sync`, an unmount in the same tick stops this watcher before it records the target.
+  watch(fbo, (_, previous) => { replacedTargets.push(previous) }, { flush: 'sync' })
 
   // Call it only after the meshes have the new texture. Another CubeCamera can render them before that,
   // and WebGPURenderer re-creates a disposed texture that a material still uses.
