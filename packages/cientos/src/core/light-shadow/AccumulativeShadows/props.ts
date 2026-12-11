@@ -49,6 +49,12 @@ export const accumulativeShadowsDefaults = {
   toneMapped: true,
 } satisfies AccumulativeShadowsProps
 
+/** The material of the visible shadow plane. */
+export interface ShadowPlaneMaterial extends Material {
+  /** The lightmap to show. */
+  map: Texture | null
+}
+
 /** The material that renders the lit shadow plane into the lightmap, mixed with the previous pass. */
 export interface LightMapMaterial extends Material {
   /** The lightmap of the previous pass. */

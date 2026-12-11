@@ -1,15 +1,15 @@
 // Imports nothing from `three/webgpu`: the root entry reaches this file.
 import { useLoop, useTres } from '@tresjs/core'
-import type { Group, Material, Mesh, PlaneGeometry } from 'three'
+import type { Group, Mesh, PlaneGeometry } from 'three'
 import type { ShallowRef } from 'vue'
 import { computed, onUnmounted, watch, watchEffect } from 'vue'
 import { ProgressiveLightMap } from './ProgressiveLightMap'
 import type { ProgressiveLightMapOptions } from './ProgressiveLightMap'
-import type { AccumulativeShadowsProps } from './props'
+import type { AccumulativeShadowsProps, ShadowPlaneMaterial } from './props'
 
 interface AccumulativeShadowsRefs {
   /** The plane that receives the shadows. */
-  gPlane: ShallowRef<Mesh<PlaneGeometry, Material> | undefined>
+  gPlane: ShallowRef<Mesh<PlaneGeometry, ShadowPlaneMaterial> | undefined>
   /** The group of the accumulative lights. */
   gLights: ShallowRef<Group>
 }
@@ -30,7 +30,7 @@ export function useAccumulativeShadows(
     blend: props.colorBlend,
     color: props.color,
     depthWrite: false,
-    map: progressiveLightMap.value.progressiveLightMap2.texture,
+    map: progressiveLightMap.value.latestMap,
     opacity: props.opacity,
     toneMapped: props.toneMapped,
     transparent: true,
@@ -79,6 +79,7 @@ export function useAccumulativeShadows(
         }
       }
     })
+    if (gPlane.value) { gPlane.value.material.map = progressiveLightMap.value.latestMap }
   }
 
   watchEffect(() => {
@@ -101,12 +102,10 @@ export function useAccumulativeShadows(
         frameCount++
       }
     }
-    else {
+    else if (frameCount < props.frames) {
       invalidate()
-      if (frameCount < props.frames) {
-        update(props.frames - frameCount)
-        frameCount = props.frames
-      }
+      update(props.frames - frameCount)
+      frameCount = props.frames
     }
   })
 

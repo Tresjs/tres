@@ -5,7 +5,7 @@ import { AccumulativeShadows, Box, Environment, Icosahedron, OrbitControls, Rand
 import { AccumulativeShadows as GlslAccumulativeShadows } from '@tresjs/cientos'
 import { TresLeches, useControls } from '@tresjs/leches'
 import { NoToneMapping } from 'three'
-import { shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 import BlenderCube from '@/components/BlenderCube.vue'
 import { useBackendControl } from '@/composables/useBackendControl'
 import { useRendererSwitch } from '@/composables/useRendererSwitch'
@@ -49,6 +49,9 @@ const {
   enabled: true,
   update: { type: 'button', label: 'Call update()', onClick: () => shadowsRef.value?.update() },
 }, { uuid })
+
+// AccumulativeShadows does not see a slot change, so it needs a new bake.
+watch(customLights, () => shadowsRef.value?.update(), { flush: 'post' })
 
 const checks = [
   'Soft orange shadows build up under the box, the icosahedron, the sphere and the Blender cube',

@@ -27,8 +27,9 @@ type BakeScene = Scene & { backgroundNode?: unknown, environmentNode?: unknown }
 
 // NOTE: Based on "Progressive Light Map Accumulator", by [zalo](https://github.com/zalo/)
 export class ProgressiveLightMap {
-  readonly progressiveLightMap1: RenderTarget
-  readonly progressiveLightMap2: RenderTarget
+  private readonly progressiveLightMap1: RenderTarget
+  private readonly progressiveLightMap2: RenderTarget
+  private latestTarget: RenderTarget
   private readonly discardMat: Material
   private readonly targetMat: LightMapMaterial
   private readonly forWebGPURenderer: boolean
@@ -52,6 +53,7 @@ export class ProgressiveLightMap {
     }
     this.progressiveLightMap1 = createTarget(res, textureParams)
     this.progressiveLightMap2 = createTarget(res, textureParams)
+    this.latestTarget = this.progressiveLightMap2
 
     this.discardMat = createDiscardMaterial()
     this.targetMat = createLightMapMaterial(this.progressiveLightMap1.texture)
@@ -62,6 +64,9 @@ export class ProgressiveLightMap {
   private setTarget(target: RenderTarget | null) {
     this.renderer.setRenderTarget(target as WebGLRenderTarget | null)
   }
+
+  /** The lightmap that the last pass drew. */
+  get latestMap() { return this.latestTarget.texture }
 
   clear() {
     const clearColor = this.renderer.getClearColor(new Color() as Parameters<TresRenderer['getClearColor']>[0])
@@ -157,6 +162,7 @@ export class ProgressiveLightMap {
       if (environmentNode) { scene.environmentNode = null }
       this.setTarget(activeMap)
       renderer.render(scene, passCamera)
+      this.latestTarget = activeMap
     }
     finally {
       this.setTarget(initialTarget)

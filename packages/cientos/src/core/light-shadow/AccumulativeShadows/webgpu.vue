@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { extend } from '@tresjs/core'
-import type { Material, Mesh, PlaneGeometry } from 'three'
+import type { Mesh, PlaneGeometry } from 'three'
 import { Group, RenderTarget } from 'three'
 import { shallowRef } from 'vue'
 import RandomizedLights from '../RandomizedLights/component.vue'
 import { nodeMaterials, SoftShadowNodeMaterial } from './AccumulativeShadowsNodeMaterial'
-import type { AccumulativeShadowsProps } from './props'
+import type { AccumulativeShadowsProps, ShadowPlaneMaterial } from './props'
 import { accumulativeShadowsDefaults } from './props'
 import { useAccumulativeShadows } from './useAccumulativeShadows'
 
@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<AccumulativeShadowsProps>(), accumulative
 extend({ SoftShadowNodeMaterial })
 
 const gOuter = shallowRef<Group>()
-const gPlane = shallowRef<Mesh<PlaneGeometry, Material>>()
+const gPlane = shallowRef<Mesh<PlaneGeometry, ShadowPlaneMaterial>>()
 const gLights = shallowRef(new Group())
 const { materialProps, update } = useAccumulativeShadows(props, { gPlane, gLights }, {
   ...nodeMaterials,
