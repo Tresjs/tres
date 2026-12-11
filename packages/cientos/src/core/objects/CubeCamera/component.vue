@@ -34,11 +34,14 @@ let assignedTexture: Texture | undefined
 const trackedMaterials = new WeakSet<Material>()
 // Weak references, so that a removed material does not stay in memory until this component unmounts.
 const materialRefs = new Set<WeakRef<MaterialWithEnvMap>>()
+const freedMaterials = new FinalizationRegistry<WeakRef<MaterialWithEnvMap>>(ref => materialRefs.delete(ref))
 
 const trackMaterial = (material: MaterialWithEnvMap) => {
   if (trackedMaterials.has(material)) { return }
   trackedMaterials.add(material)
-  materialRefs.add(new WeakRef(material))
+  const materialRef = new WeakRef(material)
+  materialRefs.add(materialRef)
+  freedMaterials.register(material, materialRef)
 }
 
 const setEnvMap = (material: MaterialWithEnvMap, texture: Texture | null) => {
@@ -51,8 +54,7 @@ const clearAssignedTexture = () => {
   forEachMaterial(trackMaterial)
   materialRefs.forEach((ref) => {
     const material = ref.deref()
-    if (!material) { materialRefs.delete(ref) }
-    else if (assignedTexture && material.envMap === assignedTexture) { setEnvMap(material, null) }
+    if (material && assignedTexture && material.envMap === assignedTexture) { setEnvMap(material, null) }
   })
 }
 
