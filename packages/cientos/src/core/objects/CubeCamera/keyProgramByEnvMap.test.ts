@@ -27,3 +27,19 @@ it('keeps the key that the material already has and adds the envMap only once', 
   keyProgramByEnvMap(material)
   assert.equal(material.customProgramCacheKey(), `custom-${envMap.uuid}`)
 })
+
+it('keys a clone of a keyed material, and compiles it again', () => {
+  const material = new MeshStandardMaterial({ envMap: new Texture() })
+  keyProgramByEnvMap(material)
+
+  const clone = material.clone()
+  const { version } = clone
+  assert.notEqual(clone.customProgramCacheKey(), material.customProgramCacheKey())
+
+  keyProgramByEnvMap(clone)
+  assert.equal(clone.customProgramCacheKey(), material.customProgramCacheKey())
+  assert.equal(clone.version, version + 1)
+
+  keyProgramByEnvMap(clone)
+  assert.equal(clone.version, version + 1)
+})

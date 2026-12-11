@@ -22,35 +22,48 @@ const { isWebGPU } = useTres()
 
 const { fbo, camera, update, disposeReplacedTargets } = useCubeCamera(props)
 
+const forEachMaterial = (callback: (material: MaterialWithEnvMap) => void) => {
+  groupRef.value?.traverse((obj) => {
+    if ('material' in obj && typeof obj.material === 'object' && obj.material && 'envMap' in obj.material) {
+      callback(obj.material as MaterialWithEnvMap)
+    }
+  })
+}
+
 let assignedTexture: Texture | undefined
-const assignedMaterials = new Set<MaterialWithEnvMap>()
-const forgetMaterial = ({ target }: { target: Material }) => { assignedMaterials.delete(target as MaterialWithEnvMap) }
+const trackedMaterials = new WeakSet<Material>()
+// Weak references, so that a removed material does not stay in memory until this component unmounts.
+const materialRefs = new Set<WeakRef<MaterialWithEnvMap>>()
+
+const trackMaterial = (material: MaterialWithEnvMap) => {
+  if (trackedMaterials.has(material)) { return }
+  trackedMaterials.add(material)
+  materialRefs.add(new WeakRef(material))
+}
 
 const setEnvMap = (material: MaterialWithEnvMap, texture: Texture | null) => {
   material.envMap = texture
   material.needsUpdate = true
 }
 
-// A material can leave the group or outlive this component, so the group does not contain all of them.
-const clearAssignedTexture = () => assignedMaterials.forEach((material) => {
-  if (material.envMap === assignedTexture) { setEnvMap(material, null) }
-  material.removeEventListener('dispose', forgetMaterial)
-  assignedMaterials.delete(material)
-})
+// A tracked material can be outside the group, and with a finite `frames` the group can have an untracked one.
+const clearAssignedTexture = () => {
+  forEachMaterial(trackMaterial)
+  materialRefs.forEach((ref) => {
+    const material = ref.deref()
+    if (!material) { materialRefs.delete(ref) }
+    else if (assignedTexture && material.envMap === assignedTexture) { setEnvMap(material, null) }
+  })
+}
 
 const assignTexture = (texture: Texture) => {
   if (texture !== assignedTexture) { clearAssignedTexture() }
   assignedTexture = texture
 
-  groupRef.value?.traverse((obj) => {
-    if ('material' in obj && typeof obj.material === 'object' && obj.material && 'envMap' in obj.material) {
-      const material = obj.material as MaterialWithEnvMap
-      if (material.envMap === texture) { return }
-      if (isWebGPU.value) { keyProgramByEnvMap(material) }
-      setEnvMap(material, texture)
-      assignedMaterials.add(material)
-      material.addEventListener('dispose', forgetMaterial)
-    }
+  forEachMaterial((material) => {
+    trackMaterial(material)
+    if (isWebGPU.value) { keyProgramByEnvMap(material) }
+    if (material.envMap !== texture) { setEnvMap(material, texture) }
   })
 }
 

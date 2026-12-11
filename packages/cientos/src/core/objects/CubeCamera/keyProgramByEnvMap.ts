@@ -13,4 +13,5 @@ export function keyProgramByEnvMap(material: MaterialWithEnvMap) {
   keyedMaterials.add(material)
   const getKey = material.customProgramCacheKey
   material.customProgramCacheKey = () => `${getKey.call(material)}${material.envMap?.uuid}`
+  material.needsUpdate = true
 }
