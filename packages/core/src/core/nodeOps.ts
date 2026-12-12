@@ -1,17 +1,17 @@
 import type { TresContext } from '../composables'
 import type { DisposeType, LocalState, TresInstance, TresObject, TresObject3D, TresPrimitive, WithMathProps } from '../types'
 import { BufferAttribute } from 'three'
-import { isRef } from 'vue'
+import { isRef, toRaw } from 'vue'
 import type { ElementNamespace, RendererOptions } from 'vue'
 import { attach, doRemoveDeregister, doRemoveDetach, invalidateInstance, prepareTresInstance, resolve, setPrimitiveObject, unboxTresPrimitive } from '../utils'
 import { filterInPlace } from '../utils/array'
 import { logError } from '../utils/logger'
-import { isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isScene, isTresCamera, isTresInstance, isUndefined, isVectorLike } from '../utils/is'
+import { isCamera, isClassInstance, isColor, isColorRepresentation, isCopyable, isEqual, isFunction, isHTMLTag, isLayers, isNode, isNodeMaterial, isObject, isObject3D, isOrthographicCamera, isPerspectiveCamera, isScene, isTresCamera, isTresInstance, isTresPrimitive, isUndefined, isVectorLike } from '../utils/is'
 import { camel } from '../utils/string'
 import { createRetargetingProxy } from '../utils/primitive/createRetargetingProxy'
 import { catalogue } from './catalogue'
 import { attachOrDefault } from './catalogueOptions'
-import { isNonArrayObject, isReplaceable, tresOwnedValue } from './replaceableValues'
+import { isCloneable, isNonArrayObject, isReplaceable, isWritableProp, tresOwnedValue } from './replaceableValues'
 import { isSupportedPointerEvent, pointerEventsMapVueToThree } from '../utils/pointerEvents'
 
 export interface TresCustomRendererOptions {
@@ -44,6 +44,100 @@ interface CommentNode {
 }
 
 type NodeType = TresObject | TextNode | CommentNode | undefined
+
+// What an `on*` prop replaced or registered, kept on the object itself as `__tres` is, so it outlives a rebuilt
+// `__tres` and stays with its object when a primitive swaps objects. A field keeps one record per prop.
+const ORIGINALS = Symbol('tres originals')
+// Marks a field that a registering call added, so putting it back deletes it.
+const ABSENT = Symbol('absent')
+
+// `fields` is for a method that registers a callback (e.g. `onUpload`): the own fields its call changed, as they were.
+interface Original { prop: string, value: unknown, fields?: Record<string, unknown> }
+type Originals = Record<string, Original[] | undefined>
+interface WithOriginals { [ORIGINALS]?: Originals }
+
+const ownerOf = (root: Record<string, unknown>) => (isTresPrimitive(root) ? root.object : root) as Record<string | symbol, unknown> & WithOriginals
+
+// A sealed or frozen object can't hold the records, so its props keep their value when removed.
+const remember = (root: Record<string, unknown>, key: string, prop: string, value: unknown, fields?: Record<string, unknown>) => {
+  const owner = ownerOf(root)
+  if (!Object.isExtensible(owner)) { return }
+
+  // Without a prototype, a field named like an `Object.prototype` key (e.g. `toString`) has no record yet.
+  const originals = (owner[ORIGINALS] ??= Object.create(null) as Originals)[key] ??= []
+  if (!originals.some(original => original.prop === prop)) { originals.push({ prop, value, fields }) }
+}
+
+// Puts back what the field held before `prop` first wrote it, and tells whether there was a record.
+// A prop bound later still holds the field, so it inherits the record instead.
+const restore = (root: Record<string, unknown>, key: string, prop: string) => {
+  const owner = ownerOf(root)
+  const originals = owner[ORIGINALS]?.[key]
+  const index = originals?.findIndex(original => original.prop === prop) ?? -1
+  if (index < 0) { return false }
+
+  const [original] = originals!.splice(index, 1)
+  const later = originals![index]
+  if (later) {
+    later.value = original.value
+    if (original.fields) { later.fields = { ...later.fields, ...original.fields } }
+    return true
+  }
+
+  if (original.fields) {
+    for (const [field, value] of Object.entries(original.fields)) {
+      if (value === ABSENT) { delete owner[field] }
+      else { owner[field] = value }
+    }
+
+    return true
+  }
+
+  if (root[key] !== original.value) { root[key] = original.value }
+
+  return true
+}
+
+// A blank instance per class, to read the default of a removed prop from. Only catalogue classes are built, and one
+// whose constructor throws (it needs `args`) passes to the catalogue class it extends.
+const defaultInstances = new WeakMap<object, Record<string, unknown> | undefined>()
+
+const getDefaultInstance = (object: object) => {
+  const first = object.constructor
+  if (!first) { return undefined }
+  if (defaultInstances.has(first)) { return defaultInstances.get(first) }
+
+  const classes = new Set<unknown>(Object.values(toRaw(catalogue.value)))
+  let instance: Record<string, unknown> | undefined
+  for (let Ctor = first; Ctor && Ctor !== Function.prototype && !instance; Ctor = Object.getPrototypeOf(Ctor)) {
+    if (!classes.has(Ctor)) { continue }
+
+    try { instance = new (Ctor as new () => Record<string, unknown>)() }
+    catch { /* needs `args`: the class it extends is tried next */ }
+  }
+
+  defaultInstances.set(first, instance)
+  return instance
+}
+
+// The callback slots three's renderers call. A class may implement one (e.g. `BatchedMesh.onBeforeRender`).
+const THREE_CALLBACKS = new Set(['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShadow', 'onBeforeCompile', 'onUploadCallback'])
+
+// Any other `on*` method of a class registers a callback instead (e.g. `BufferAttribute.onUpload(callback)`), so it is called.
+// A function set on the instance itself (e.g. `Reflector`'s `onBeforeRender`) or an empty field is a slot.
+const isCallbackSlot = (root: Record<string, unknown>, key: string, current: unknown, value: unknown) => {
+  if (!isFunction(current)) { return isFunction(value) }
+
+  return THREE_CALLBACKS.has(key) || Object.hasOwn(ownerOf(root), key)
+}
+
+// Recomputes the projection of a camera a prop changed: the node itself, or a nested camera the pierced path landed on,
+// e.g. a light's `shadow-camera-*` or an `ArrayCamera`'s `cameras-0-*`. Three only recomputes a shadow camera's
+// projection when the shadow map is first allocated, so later changes are lost without this.
+const updateProjections = (node: TresObject, root: Record<string, unknown>) => {
+  if (isTresCamera(node)) { node.updateProjectionMatrix() }
+  if (root !== node && isCamera(root) && (isPerspectiveCamera(root) || isOrthographicCamera(root))) { root.updateProjectionMatrix() }
+}
 
 // Writes into `target` where it implements a math interface (it can be read-only), else assigns to `root[key]`.
 const writeValue = (root: Record<string, unknown>, key: string, target: unknown, value: any) => {
@@ -449,42 +543,106 @@ export const nodeOps = ({
     }
 
     // Traverse pierced props (e.g. foo-bar=value => foo.bar = value)
-    if (key.includes('-') && target === undefined) {
+    // NOTE: Only the owner and key change, the value is then set like any other prop.
+    const pierced = key.includes('-') && target === undefined
+    if (pierced) {
       const resolved = resolve(root, key)
-      target = resolved.target
       root = resolved.target
       finalKey = resolved.key
-
-      if (target && finalKey) {
-        target[finalKey] = nextValue
-        markNodeMaterialForRecompile(target, prevValue, nextValue)
-        if (isTresCamera(node)) {
-          node.updateProjectionMatrix()
-        }
-        invalidateInstance(node as TresObject)
-        return
-      }
+      target = root?.[finalKey] as Record<string, unknown>
     }
     let value = nextValue
-    if (value === '') { value = true }
-    // Set prop, prefer atomic methods if applicable
-    if (isFunction(target)) {
-      // don't call pointer event callback functions
 
-      if (!isSupportedPointerEvent(prop)) {
-        if (Array.isArray(value)) { node[finalKey](...value) }
-        else { node[finalKey](value) }
-      }
-      // NOTE: Set on* callbacks
-      // Issue: https://github.com/Tresjs/tres/issues/360
-      if (finalKey.startsWith('on') && isFunction(value)) {
-        root[finalKey] = value
-      }
+    // NOTE: A number or a boolean replacing a plain value (e.g. `:rotation-y` every frame) is assigned as is, without
+    // the checks below for removed props, callbacks, methods and objects.
+    const plain = typeof value === 'number' || typeof value === 'boolean'
+    if (plain && (typeof prevValue !== 'object' || prevValue === null) && typeof target !== 'object' && typeof target !== 'function') {
+      root[finalKey] = value
+      updateProjections(node, root)
+      invalidateInstance(node as TresObject)
       return
     }
 
-    const replaceable = isReplaceable(root, finalKey, target, prevValue, node.__tres)
-    if (replaceable && (value == null || isNonArrayObject(value))) {
+    // NOTE: Vue passes `''` for a bare attribute (`<TresMesh cast-shadow />`) and for `name=""` alike.
+    if (value === '' && typeof target !== 'string') { value = true }
+
+    // NOTE: Vue passes a nullish value when a bound prop is removed, and when it is bound nullish at mount.
+    // A removed prop gets the default of its class. A prop that never held a value leaves the object as is, and
+    // a `<primitive>` keeps its last value, as its object outlives the component (e.g. a cached model).
+    if (value == null) {
+      if (restore(root, finalKey, key)) {
+        invalidateInstance(node as TresObject)
+        return
+      }
+      if (prevValue == null || node.__tres?.primitive) { return }
+
+      const defaults = isFunction(target) ? undefined : getDefaultInstance(root)
+      if (defaults && finalKey in defaults) {
+        const fallback = defaults[finalKey]
+        const ownsTarget = !isReplaceable(root, finalKey, target, prevValue, node.__tres)
+        // A default that is another kind of object (e.g. `userData`) belongs to the blank instance, so it isn't shared.
+        if (!isCopyable(fallback)) {
+          if (typeof fallback !== 'object' || fallback === null) { root[finalKey] = fallback }
+        }
+        else if (ownsTarget && isCopyable(target) && target.constructor === fallback.constructor) {
+          target.copy(fallback)
+        }
+        // NOTE: Never write into the user's object: the field gets a clone of the default instead.
+        else if (isWritableProp(root, finalKey) && isCloneable(fallback)) {
+          root[finalKey] = fallback.clone()
+        }
+
+        markNodeMaterialForRecompile(root, prevValue, value)
+        updateProjections(node, root)
+        invalidateInstance(node as TresObject)
+        return
+      }
+      if (isCopyable(target) && !isReplaceable(root, finalKey, target, prevValue, node.__tres)) { return }
+    }
+
+    // NOTE: A callback slot three calls itself (e.g. `onBeforeCompile`) gets the function, and is never called.
+    // Issue: https://github.com/Tresjs/tres/issues/360
+    if (/^on[A-Z]/.test(finalKey) && !isSupportedPointerEvent(prop) && isCallbackSlot(root, finalKey, target, value)) {
+      if (isFunction(value)) {
+        remember(root, finalKey, key, target)
+        root[finalKey] = value
+      }
+      else {
+        restore(root, finalKey, key)
+      }
+
+      invalidateInstance(node as TresObject)
+      return
+    }
+    // Set prop, prefer atomic methods if applicable
+    if (isFunction(target)) {
+      // don't call pointer event callback functions, nor a method with nothing to pass (a removed or nullish prop)
+      if (!isSupportedPointerEvent(prop) && value != null) {
+        // NOTE: A first bind of an `on*` method registers a callback, so it records the own fields the call changes.
+        const before = prevValue == null && /^on[A-Z]/.test(finalKey) ? { ...ownerOf(root) } : undefined
+
+        if (Array.isArray(value)) { target.call(root, ...value) }
+        else { target.call(root, value) }
+
+        if (before) {
+          const owner = ownerOf(root)
+          const fields: Record<string, unknown> = {}
+          for (const field of Object.keys(owner)) {
+            if (owner[field] !== before[field]) { fields[field] = Object.hasOwn(before, field) ? before[field] : ABSENT }
+          }
+
+          remember(root, finalKey, key, undefined, fields)
+        }
+      }
+      invalidateInstance(node as TresObject)
+      return
+    }
+
+    // NOTE: A pierced prop shares an object it gets, as `:uniforms-uTime-value="vec"` must follow later changes to `vec`.
+    const shared = pierced && isNonArrayObject(value) && isWritableProp(root, finalKey)
+    const replaceable = !shared && isReplaceable(root, finalKey, target, prevValue, node.__tres)
+    // NOTE: A plain value (a number, a boolean, a string) replaces another as is, without the math checks of `writeValue`.
+    if (shared || (replaceable && (value == null || isNonArrayObject(value))) || typeof target !== 'object') {
       root[finalKey] = value
     }
     else {
@@ -492,11 +650,7 @@ export const nodeOps = ({
     }
 
     markNodeMaterialForRecompile(root, prevValue, value)
-
-    if (isTresCamera(node)) {
-      node.updateProjectionMatrix()
-    }
-
+    updateProjections(node, root)
     invalidateInstance(node as TresObject)
   }
 

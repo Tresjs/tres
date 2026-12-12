@@ -5,8 +5,9 @@ import { isBufferGeometry, isCamera, isFog, isMaterial, isObject3D, isOrthograph
 import { createTypeGuard } from './util'
 
 interface VectorLike { set: (...args: any[]) => void, constructor?: (...args: any[]) => any }
+// A typed array has a `set` method too, but it copies another array in, so it isn't vector-like.
 export const isVectorLike = (value: unknown): value is VectorLike =>
-  value !== null && typeof value === 'object' && 'set' in value && typeof value.set === 'function'
+  value !== null && typeof value === 'object' && !ArrayBuffer.isView(value) && 'set' in value && typeof value.set === 'function'
 
 interface Copyable { copy: (...args: any[]) => void, constructor?: (...args: any[]) => any }
 export const isCopyable = (value: unknown): value is Copyable =>
