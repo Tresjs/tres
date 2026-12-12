@@ -1,6 +1,9 @@
-import type { Camera, Group, Light, Material, Mesh, Scene, ShaderMaterial, Texture, WebGLRenderer } from 'three'
-import { Color, HalfFloatType, MeshLambertMaterial, NearestFilter, WebGLRenderTarget } from 'three'
-import { MeshDiscardMaterial as DiscardMaterial } from '../../materials/meshDiscardMaterial/MeshDiscardMaterial'
+// Imports nothing from `three/webgpu`: the root entry reaches this file.
+import type { TresRenderer } from '@tresjs/core'
+// `RenderTarget` must stay a type-only import: three exports the class only from r155, and the root entry supports r133.
+import type { Camera, Group, Light, Material, Mesh, RenderTarget, RenderTargetOptions, Scene, WebGLRenderTarget } from 'three'
+import { Color, HalfFloatType, NearestFilter } from 'three'
+import type { LightMapMaterial, LightMapMaterialFactory } from './props'
 
 function isLight(object: any): object is Light {
   return object.isLight
@@ -10,95 +13,87 @@ function isGeometry(object: any): object is Mesh {
   return !!object.geometry
 }
 
+export interface ProgressiveLightMapOptions extends LightMapMaterialFactory {
+  createTarget: (size: number, options: RenderTargetOptions) => RenderTarget
+  /** Whether the materials run on `WebGPURenderer` (node materials) or on `WebGLRenderer` (GLSL). */
+  forWebGPURenderer: boolean
+}
+
+// Far more than the passes of one frame, and low enough to limit the keys that three keeps.
+const PASS_CAMERA_NAMES = 1000
+
+// `backgroundNode` and `environmentNode` exist only for `WebGPURenderer`.
+type BakeScene = Scene & { backgroundNode?: unknown, environmentNode?: unknown }
+
 // NOTE: Based on "Progressive Light Map Accumulator", by [zalo](https://github.com/zalo/)
 export class ProgressiveLightMap {
-  renderer: WebGLRenderer
-  res: number
-  scene: Scene
-  object: Mesh | null
-  lightsGroup: Group | null = null
-  buffer1Active: boolean
-  progressiveLightMap1: WebGLRenderTarget
-  progressiveLightMap2: WebGLRenderTarget
-  discardMat: ShaderMaterial
-  targetMat: MeshLambertMaterial
-  previousShadowMap: { value: Texture }
-  averagingWindow: { value: number }
-  clearColor: Color
-  clearAlpha: number
-  lights: { object: Light, intensity: number }[]
-  meshes: { object: Mesh, material: Material | Material[] }[]
+  private readonly progressiveLightMap1: RenderTarget
+  private readonly progressiveLightMap2: RenderTarget
+  private latestTarget: RenderTarget
+  private readonly discardMat: Material
+  private readonly targetMat: LightMapMaterial
+  private readonly forWebGPURenderer: boolean
+  private object: Mesh | null = null
+  private lightsGroup: Group | null = null
+  private buffer1Active = false
+  private passCount = 0
+  private lights: { object: Light, intensity: number, layers: number }[] = []
+  private meshes: { object: Mesh, material: Material | Material[] }[] = []
 
-  constructor(renderer: WebGLRenderer, scene: Scene, res = 1024) {
-    this.renderer = renderer
-    this.res = res
-    this.scene = scene
-    this.buffer1Active = false
-    this.lights = []
-    this.meshes = []
-    this.object = null
-    this.clearColor = new Color()
-    this.clearAlpha = 0
-
-    // NOTE: Create the Progressive LightMap Texture
+  constructor(
+    private readonly renderer: TresRenderer,
+    private readonly scene: BakeScene,
+    res: number,
+    { createTarget, createLightMapMaterial, createDiscardMaterial, forWebGPURenderer }: ProgressiveLightMapOptions,
+  ) {
     const textureParams = {
       type: HalfFloatType,
       magFilter: NearestFilter,
       minFilter: NearestFilter,
     }
-    this.progressiveLightMap1 = new WebGLRenderTarget(this.res, this.res, textureParams)
-    this.progressiveLightMap2 = new WebGLRenderTarget(this.res, this.res, textureParams)
+    this.progressiveLightMap1 = createTarget(res, textureParams)
+    this.progressiveLightMap2 = createTarget(res, textureParams)
+    this.latestTarget = this.progressiveLightMap2
 
-    // NOTE: Inject some spicy new logic into a standard phong material
-    this.discardMat = new DiscardMaterial()
-    this.targetMat = new MeshLambertMaterial({ fog: false })
-    this.previousShadowMap = { value: this.progressiveLightMap1.texture }
-    this.averagingWindow = { value: 100 }
-    this.targetMat.onBeforeCompile = (shader) => {
-      // NOTE: Vertex Shader: Set Vertex Positions to the Unwrapped UV Positions
-      shader.vertexShader
-        = `varying vec2 vUv;
-        ${shader.vertexShader.slice(0, -1)}
-        vUv = uv; 
-        gl_Position = vec4((uv - 0.5) * 2.0, 1.0, 1.0); }`
+    this.discardMat = createDiscardMaterial()
+    this.targetMat = createLightMapMaterial(this.progressiveLightMap1.texture)
+    this.forWebGPURenderer = forWebGPURenderer
+  }
 
-      // NOTE: Fragment Shader: Set Pixels to average in the Previous frame's Shadows
-      const bodyStart = shader.fragmentShader.indexOf('void main() {')
-      shader.fragmentShader
-        = `
-        varying vec2 vUv;
-        ${shader.fragmentShader.slice(0, bodyStart)}
-        uniform sampler2D previousShadowMap;
-        uniform float averagingWindow;
-        ${shader.fragmentShader.slice(bodyStart - 1, -1)}
-        vec3 texelOld = texture2D(previousShadowMap, vUv).rgb;
-        gl_FragColor.rgb = mix(texelOld, gl_FragColor.rgb, 1.0 / averagingWindow);
-      }`
+  // The renderer type is a union, so its parameter types intersect. Both renderers accept either target class.
+  private setTarget(target: RenderTarget | null) {
+    this.renderer.setRenderTarget(target as WebGLRenderTarget | null)
+  }
 
-      // NOTE: Set the Previous Frame's Texture Buffer and Averaging Window
-      shader.uniforms.previousShadowMap = this.previousShadowMap
-      shader.uniforms.averagingWindow = this.averagingWindow
+  /** The lightmap that the last pass drew. */
+  get latestMap() { return this.latestTarget.texture }
+
+  clear() {
+    const clearColor = this.renderer.getClearColor(new Color() as Parameters<TresRenderer['getClearColor']>[0])
+    const clearAlpha = this.renderer.getClearAlpha()
+    const initialTarget = this.renderer.getRenderTarget()
+    this.renderer.setClearColor('black', 1)
+    this.setTarget(this.progressiveLightMap1)
+    this.renderer.clear()
+    this.setTarget(this.progressiveLightMap2)
+    this.renderer.clear()
+    this.setTarget(initialTarget)
+    this.renderer.setClearColor(clearColor, clearAlpha)
+  }
+
+  /** Runs `passes` with only the accumulative lights on and all meshes set to cast shadows without drawing. */
+  bake(passes: () => void) {
+    this.prepare()
+    try {
+      passes()
+    }
+    finally {
+      this.finish()
     }
   }
 
-  clear() {
-    this.renderer.getClearColor(this.clearColor)
-    this.clearAlpha = this.renderer.getClearAlpha()
-    this.renderer.setClearColor('black', 1)
-    this.renderer.setRenderTarget(this.progressiveLightMap1)
-    this.renderer.clear()
-    this.renderer.setRenderTarget(this.progressiveLightMap2)
-    this.renderer.clear()
-    this.renderer.setRenderTarget(null)
-    this.renderer.setClearColor(this.clearColor, this.clearAlpha)
-  }
-
-  prepare() {
-    // NOTE: Re-collect scene lights and meshes on every bake pass (not once up
-    // front), so meshes added after the bake started — e.g. async-loaded GLTF
-    // models — get their material swapped to `discardMat` too. Otherwise an
-    // un-collected mesh renders its real (unlit, black) geometry straight into
-    // the lightmap and gets mapped onto the shadow plane as a hard silhouette.
+  private prepare() {
+    // Collects on each bake: a mesh that loads later and keeps its material draws a hard black shape into the lightmap.
     this.lights = []
     this.meshes = []
     this.scene.traverse((object) => {
@@ -107,17 +102,27 @@ export class ProgressiveLightMap {
         this.meshes.push({ object, material: object.material })
       }
       else if (isLight(object)) {
-        this.lights.push({ object, intensity: object.intensity })
+        this.lights.push({ object, intensity: object.intensity, layers: object.layers.mask })
       }
     })
 
-    this.lights.forEach(light => (light.object.intensity = 0))
+    // WebGPURenderer reads the intensity once per frame, so 0 also makes the main render dark.
+    // WebGLRenderer must see the lights, or the bake uses up `shadowMap.needsUpdate` without their shadow maps.
+    this.lights.forEach(({ object }) => {
+      if (this.forWebGPURenderer) { object.layers.mask = 0 }
+      else { object.intensity = 0 }
+    })
     this.meshes.forEach(mesh => (mesh.object.material = this.discardMat))
+    if (this.lightsGroup) { this.lightsGroup.visible = true }
   }
 
-  finish() {
-    this.lights.forEach(light => (light.object.intensity = light.intensity))
+  private finish() {
+    this.lights.forEach(({ object, intensity, layers }) => {
+      object.intensity = intensity
+      object.layers.mask = layers
+    })
     this.meshes.forEach(mesh => (mesh.object.material = mesh.material))
+    if (this.lightsGroup) { this.lightsGroup.visible = false }
   }
 
   configure(object: Mesh, lightsGroup: Group) {
@@ -125,28 +130,47 @@ export class ProgressiveLightMap {
     this.lightsGroup = lightsGroup
   }
 
+  // WebGPURenderer draws a shadow map once per camera and frame, so each pass needs a camera of its own.
+  // three r174 to r185 compare the cameras by their string value, so that must differ too.
+  private createPassCamera(camera: Camera): Camera {
+    this.passCount = (this.passCount + 1) % PASS_CAMERA_NAMES
+    const name = `AccumulativeShadows pass ${this.passCount}`
+    return Object.assign(Object.create(camera), { toString: () => name })
+  }
+
+  /** Renders one pass. Call it inside `bake`. */
   update(camera: Camera, blendWindow = 100) {
     if (!this.object) { return }
-    // NOTE: Set each object's material to the UV Unwrapped Surface Mapping Version
-    this.averagingWindow.value = blendWindow
-    this.object.material = this.targetMat
-    // NOTE: Ping-pong two surface buffers for reading/writing
+    const { renderer, scene, targetMat } = this
+    targetMat.averagingWindow = blendWindow
+    this.object.material = targetMat
+    // A pass cannot read the target that it draws into, so the two targets alternate.
     const activeMap = this.buffer1Active ? this.progressiveLightMap1 : this.progressiveLightMap2
     const inactiveMap = this.buffer1Active ? this.progressiveLightMap2 : this.progressiveLightMap1
-    // NOTE: Render the object's surface maps. Strip background AND environment:
-    // the shadow-catcher uses MeshLambertMaterial, which is lit by scene.environment,
-    // so an async-loaded envmap (e.g. <Environment>) would blow out the bake.
-    const oldBg = this.scene.background
-    const oldEnv = this.scene.environment
-    this.scene.background = null
-    this.scene.environment = null
-    this.renderer.setRenderTarget(activeMap)
-    this.previousShadowMap.value = inactiveMap.texture
+    targetMat.previousMap = inactiveMap.texture
     this.buffer1Active = !this.buffer1Active
-    this.renderer.render(this.scene, camera)
-    this.renderer.setRenderTarget(null)
-    this.scene.background = oldBg
-    this.scene.environment = oldEnv
+
+    // The environment also lights the Lambert material, so it makes the lightmap too bright.
+    const { background, environment, backgroundNode, environmentNode } = scene
+    const initialTarget = renderer.getRenderTarget()
+    const passCamera = this.forWebGPURenderer ? this.createPassCamera(camera) : camera
+
+    try {
+      scene.background = null
+      scene.environment = null
+      if (backgroundNode) { scene.backgroundNode = null }
+      if (environmentNode) { scene.environmentNode = null }
+      this.setTarget(activeMap)
+      renderer.render(scene, passCamera)
+      this.latestTarget = activeMap
+    }
+    finally {
+      this.setTarget(initialTarget)
+      scene.background = background
+      scene.environment = environment
+      if (backgroundNode) { scene.backgroundNode = backgroundNode }
+      if (environmentNode) { scene.environmentNode = environmentNode }
+    }
   }
 
   dispose() {
