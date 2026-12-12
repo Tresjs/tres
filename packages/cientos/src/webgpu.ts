@@ -5,7 +5,8 @@
  * is left out until its TSL port lands here with the same name and props. Importing it from this
  * entry then fails at build time and names the component, instead of rendering wrong at runtime.
  * Render targets alone are fine: `WebGLRenderTarget` and `WebGLCubeRenderTarget` hold no WebGL
- * code, and WebGPURenderer renders into them.
+ * code, and WebGPURenderer renders into them. Create a cube target with `createCubeRenderTarget`
+ * (`src/utils`), or the WebGL2 fallback of WebGPURenderer leaves it black.
  *
  * `scripts/check-entries.mjs` lists the left-out names and fails the build when a root export is
  * in neither place.
