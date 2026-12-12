@@ -48,6 +48,7 @@ export * from './core/abstractions/useSurfaceSampler'
 export * from './core/controls'
 export * from './core/debug-performance'
 export { CircleShadow, RandomizedLights } from './core/light-shadow'
+export { default as AccumulativeShadows } from './core/light-shadow/AccumulativeShadows/webgpu.vue'
 export { default as ContactShadows } from './core/light-shadow/ContactShadows/webgpu.vue'
 
 export * from './core/loaders'

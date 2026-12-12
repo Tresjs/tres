@@ -6,7 +6,7 @@ import { AccumulativeShadows, ContactShadows, RandomizedLights } from '../light-
 import Align from '../abstractions/Align.vue'
 import Bounds from '../miscellaneous/Bounds/component.vue'
 import Environment from './useEnvironment/component.vue'
-import type { AccumulativeShadowsProps } from '../light-shadow/AccumulativeShadows/component.vue'
+import type { AccumulativeShadowsProps } from '../light-shadow/AccumulativeShadows/props'
 import type { ContactShadowsProps } from '../light-shadow/ContactShadows/props'
 import type { RandomizedLightsProps } from '../light-shadow/RandomizedLights/component.vue'
 import type { AlignCallbackOptions, AlignProps } from '../abstractions/Align.vue'

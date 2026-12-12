@@ -1,4 +1,4 @@
-import AccumulativeShadows from './AccumulativeShadows/component.vue'
+import AccumulativeShadows from './AccumulativeShadows/index.vue'
 import { BakeShadows } from './BakeShadows'
 import CircleShadow from './CircleShadow.vue'
 import ContactShadows from './ContactShadows/index.vue'
