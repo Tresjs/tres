@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useLoop, useTresContext } from '@tresjs/core'
-import { BackSide, BoxGeometry, CubeCamera, HalfFloatType, Mesh, MeshBasicMaterial, WebGLCubeRenderTarget } from 'three'
+import { BackSide, BoxGeometry, CubeCamera, Mesh, MeshBasicMaterial } from 'three'
 import { onUnmounted, ref, toRaw, useSlots, watch } from 'vue'
-import type { CubeTexture, Texture } from 'three'
+import type { CubeTexture, Texture, WebGLCubeRenderTarget } from 'three'
 import type { Ref } from 'vue'
 import { useEnvironment } from '.'
 import EnvironmentScene from './EnvironmentScene'
 import type { EnvironmentOptions } from './const'
+import { createCubeRenderTarget } from '../../../utils/createCubeRenderTarget'
 
 const props = withDefaults(defineProps<EnvironmentOptions>(), {
   background: false,
@@ -108,8 +109,7 @@ watch(() => useSlots().default, (value) => {
     slots = value()
     if (Array.isArray(slots) && slots.length > 0) {
       extend({ EnvironmentScene })
-      fbo.value = new WebGLCubeRenderTarget(props.resolution)
-      fbo.value.texture.type = HalfFloatType
+      fbo.value = createCubeRenderTarget(props.resolution)
       cubeCamera = new CubeCamera(props.near, props.far, fbo.value)
       setTextureEnvAndBG(fbo.value)
       return
