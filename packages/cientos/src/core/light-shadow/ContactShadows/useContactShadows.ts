@@ -24,14 +24,15 @@ export function useContactShadows(
   renderTarget.texture.generateMipmaps = false
   renderTargetBlur.texture.generateMipmaps = false
 
-  const planeGeometry = new PlaneGeometry(props.width, props.height).rotateX(Math.PI / 2)
+  // The V axis of a render target texture points down on WebGPURenderer, so the plane turns the other way there.
+  const planeGeometry = new PlaneGeometry(props.width, props.height).rotateX(forWebGPURenderer ? -Math.PI / 2 : Math.PI / 2)
   const planeMaterial = new MeshBasicMaterial({
     map: renderTarget.texture,
     transparent: true,
   })
   const plane = new Mesh(planeGeometry, planeMaterial)
-  // The y from the texture is flipped.
-  plane.scale.y = -1
+  // After the WebGL turn the plane faces down. The negative scale makes it face up.
+  if (!forWebGPURenderer) { plane.scale.y = -1 }
   shadowGroup.add(plane)
 
   // A scene of its own: WebGPURenderer clips a plane at the shadow camera's near plane and draws a mesh render root once only.
@@ -108,6 +109,8 @@ export function useContactShadows(
     shadowCamera.top = h / 2
     shadowCamera.bottom = -h / 2
     shadowCamera.far = props.far
+    // WebGPU clips a face that lies exactly on the near plane, such as the bottom of an object on the floor.
+    if (forWebGPURenderer) { shadowCamera.near = -props.far * 1e-4 }
     shadowCamera.updateProjectionMatrix()
 
     shadowGroup.scale.set(w, props.far, h)
