@@ -123,6 +123,11 @@ export const webgpuRoutes = [
     component: () => import('@/pages/cientos/webgpu/AccumulativeShadowsDemo.vue'),
   },
   {
+    path: '/cientos/webgpu/stage',
+    name: 'Stage (WebGPU, TSL shadows)',
+    component: () => import('@/pages/cientos/webgpu/StageDemo.vue'),
+  },
+  {
     path: '/cientos/webgpu/cube-camera',
     name: 'CubeCamera (WebGPU)',
     component: () => import('@/pages/cientos/webgpu/CubeCameraDemo.vue'),

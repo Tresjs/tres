@@ -5,6 +5,11 @@ export const miscellaneousRoutes = [
     component: () => import('@/pages/cientos/miscellaneous/BoundsDemo.vue'),
   },
   {
+    path: '/cientos/miscellaneous/bounds-multiple',
+    name: 'Bounds (two instances)',
+    component: () => import('@/pages/cientos/miscellaneous/BoundsMultipleDemo.vue'),
+  },
+  {
     path: '/cientos/miscellaneous/global-audio',
     name: 'GlobalAudio',
     component: () => import('@/pages/cientos/miscellaneous/GlobalAudioDemo.vue'),

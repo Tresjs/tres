@@ -2,67 +2,28 @@
 import type { ComputedRef } from 'vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Group } from 'three'
-import { AccumulativeShadows, ContactShadows, RandomizedLights } from '../light-shadow'
-import Align from '../abstractions/Align.vue'
-import Bounds from '../miscellaneous/Bounds/component.vue'
-import Environment from './useEnvironment/component.vue'
-import type { AccumulativeShadowsProps } from '../light-shadow/AccumulativeShadows/props'
-import type { ContactShadowsProps } from '../light-shadow/ContactShadows/props'
-import type { RandomizedLightsProps } from '../light-shadow/RandomizedLights/component.vue'
-import type { AlignCallbackOptions, AlignProps } from '../abstractions/Align.vue'
-import type { EnvironmentOptions, EnvironmentPresetsType } from './useEnvironment/const'
+import type AccumulativeShadows from '../../light-shadow/AccumulativeShadows/index.vue'
+import type ContactShadows from '../../light-shadow/ContactShadows/index.vue'
+import RandomizedLights from '../../light-shadow/RandomizedLights/component.vue'
+import Align from '../../abstractions/Align.vue'
+import Bounds from '../../miscellaneous/Bounds/component.vue'
+import Environment from '../useEnvironment/component.vue'
+import type { AccumulativeShadowsProps } from '../../light-shadow/AccumulativeShadows/props'
+import type { ContactShadowsProps } from '../../light-shadow/ContactShadows/props'
+import type { RandomizedLightsProps } from '../../light-shadow/RandomizedLights/component.vue'
+import type { AlignCallbackOptions } from '../../abstractions/Align.vue'
+import type { EnvironmentOptions } from '../useEnvironment/const'
 import { useDebounceFn } from '@vueuse/core'
-import { pick } from '../../utils'
-import { useWebGPUSupportWarning } from '../../utils/useWebGPUSupportWarning'
+import { pick } from '../../../utils'
+import type { StageProps, StageShadows } from './props'
+import { stageDefaults } from './props'
 
-interface StageProps {
-  /** Lighting setup, default: "rembrandt" */
-  lighting?:
-    | null | undefined | false
-    | 'rembrandt'
-    | 'portrait'
-    | 'upfront'
-    | 'soft'
-    | { main: [x: number, y: number, z: number], fill: [x: number, y: number, z: number] }
-  /** Controls the ground shadows, default: "contact" */
-  shadows?: boolean | 'contact' | 'accumulative' | StageShadows | null
-  /** Optionally wraps and thereby centers the models using <Bounds>, can also be a camera offset, default: true */
-  adjustCamera?: boolean | number
-  /** The default environment, default: { preset: "city" } */
-  environment?: EnvironmentPresetsType | Partial<EnvironmentOptions> | null
-  /** Lighting intensity, `0` removes lights, default: 0.5 */
-  intensity?: number
-  /** To adjust alignment, default: undefined */
-  align?: Partial<AlignProps>
+interface StageShellProps extends StageProps {
+  contactShadows: typeof ContactShadows
+  accumulativeShadows: typeof AccumulativeShadows
 }
 
-type StageShadows = Partial<AccumulativeShadowsProps>
-  & Partial<RandomizedLightsProps>
-  & Partial<ContactShadowsProps> & {
-    type: 'contact' | 'accumulative'
-    /** Distance of the shadow plane below the content, default: 0 */
-    offset?: number
-    /** Shadow bias, inverted for the accumulative lights, default: -0.0001 */
-    bias?: number
-    /** Shadow normal bias, default: 0 */
-    normalBias?: number
-    /** Shadow map size, default: 1024 */
-    size?: number
-  }
-
-const props = withDefaults(defineProps<StageProps>(), {
-  adjustCamera: true,
-  intensity: 0.5,
-  shadows: 'contact',
-  environment: () => ({ preset: 'city' }),
-  lighting: 'rembrandt',
-})
-
-// Only the shadows are GLSL, so `shadows: false` stays silent. The setup-time read is enough:
-// if shadows are turned on later, the child component logs its own warning.
-if (props.shadows) {
-  useWebGPUSupportWarning('Stage', 'uses ContactShadows or AccumulativeShadows for its shadows. Set shadows to false to use Stage without them')
-}
+const props = withDefaults(defineProps<StageShellProps>(), stageDefaults)
 
 interface LightingPreset {
   main: [number, number, number]
@@ -97,10 +58,10 @@ const lightingPresets: LightingPresets = {
 
 const radius = ref(2)
 const floor = ref(0)
-const stageRef = shallowRef<typeof Group>()
+const stageRef = shallowRef<Group>()
 const boundsRef = shallowRef<typeof Bounds>()
 const alignRef = shallowRef<typeof Align>()
-const accumulativeShadowsRef = shallowRef<typeof AccumulativeShadows>()
+const accumulativeShadowsRef = shallowRef<InstanceType<typeof AccumulativeShadows>>()
 
 const debouncedLookAt = useDebounceFn(() => {
   if (boundsRef.value?.instance) {
@@ -149,7 +110,7 @@ const contactShadowsComputed: ComputedRef<Partial<ContactShadowsProps> | null> =
     return {}
   }
   else if (props.shadows && typeof props.shadows === 'object' && props.shadows.type === 'contact') {
-    return pick(props.shadows, Object.keys(ContactShadows.props) as (keyof ContactShadowsProps)[])
+    return pick(props.shadows, Object.keys(props.contactShadows.props) as (keyof ContactShadowsProps)[])
   }
   else {
     return null
@@ -161,7 +122,7 @@ const accumulativeShadowsComputed: ComputedRef<Partial<AccumulativeShadowsProps>
     return {}
   }
   else if (props.shadows && typeof props.shadows === 'object' && props.shadows.type === 'accumulative') {
-    return pick(props.shadows, Object.keys(AccumulativeShadows.props) as (keyof AccumulativeShadowsProps)[])
+    return pick(props.shadows, Object.keys(props.accumulativeShadows.props) as (keyof AccumulativeShadowsProps)[])
   }
   else {
     return null
@@ -245,14 +206,16 @@ defineExpose({ instance: stageRef, update: () => {} })
       </Align>
     </Bounds>
     <TresGroup :position="[0, floor - ((shadows as StageShadows)?.offset ?? 0), 0]">
-      <ContactShadows
+      <component
+        :is="contactShadows"
         v-if="contactShadowsComputed"
         :scale="radius * 4"
         :far="radius"
         :blur="2"
         v-bind="contactShadowsComputed"
       />
-      <AccumulativeShadows
+      <component
+        :is="accumulativeShadows"
         v-if="accumulativeShadowsComputed"
         ref="accumulativeShadowsRef"
         :frames="100"
@@ -262,7 +225,7 @@ defineExpose({ instance: stageRef, update: () => {} })
         v-bind="accumulativeShadowsComputed"
       >
         <RandomizedLights v-bind="randomizedLightsComputed" />
-      </AccumulativeShadows>
+      </component>
       <Suspense>
         <Environment v-if="environmentComputed" v-bind="environmentComputed" />
       </Suspense>

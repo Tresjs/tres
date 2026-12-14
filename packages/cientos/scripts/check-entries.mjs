@@ -28,7 +28,6 @@ const WEBGL_ONLY = new Set([
   'Refractor',
   'Sky',
   'SoftShadows',
-  'Stage',
 ])
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '../dist')

@@ -113,6 +113,7 @@
       },
       "test:ci": {
         "dependsOn": [
+          "build",
           "^build",
           {
             "projects": [
