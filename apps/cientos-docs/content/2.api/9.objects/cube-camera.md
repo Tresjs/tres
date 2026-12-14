@@ -41,7 +41,7 @@ import { CubeCamera, OrbitControls } from '@tresjs/cientos'
 
 | Prop             | Description                                          | Default       |
 | :--------------- | :--------------------------------------------------- | ------------- |
-| `frames`         | Number of frames to render. Set to `1` for a static scene. `Infinity` to update continuously.  | `Infinity`    |
+| `frames`         | Number of frames to render. Set to `1` for a static scene. `Infinity` to update continuously. A new `resolution`, `near`, `far`, `envMap` or `fog` starts the count again. | `Infinity`    |
 | `resolution`     | Resolution of the FBO                                | `255`         |
 | `near`           | Camera near                                          | `0.1`         |
 | `far`            | Camera far                                           | `1000`        |
