@@ -77,4 +77,4 @@ Import `BakeShadows` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tres
 **Limit:** a light that you add after `BakeShadows` mounts is not baked, and it updates its shadow each frame. Mount the lights in the same render as `BakeShadows`, or remount `BakeShadows` after you add a light.
 ::
 
-When `BakeShadows` unmounts, the shadows update each frame again. This is the same under `WebGLRenderer`.
+When `BakeShadows` unmounts, each light gets back the `shadow.autoUpdate` value it had before.

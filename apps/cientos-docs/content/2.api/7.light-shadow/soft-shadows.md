@@ -56,7 +56,8 @@ Import `SoftShadows` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tres
 Mount `SoftShadows` in the same render as the lights. To change the lights, remount the `TresCanvas`.
 ::
 
-Two other things are different from `WebGLRenderer`:
+Three other things are different from `WebGLRenderer`:
 
 - When `SoftShadows` unmounts, the lights change to a PCF filter. Changing props or mounting again does not recompile shaders.
+- `SoftShadows` does not work with `VSMShadowMap`. It logs a warning and the lights keep their VSM shadows.
 - Point lights keep their default filter, as in the root entry.
