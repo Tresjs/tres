@@ -6,8 +6,11 @@ import { TresLeches, useControls } from '@tresjs/leches'
 
 const uuid = 'staging-soft-shadows'
 
-const { samples } = useControls({
-  samples: { value: 5, min: 1, max: 10, step: 1 },
+const { enabled, samples, size, focus } = useControls({
+  enabled: true,
+  samples: { value: 5, min: 1, max: 20, step: 1 },
+  size: { value: 25, min: 1, max: 100, step: 1 },
+  focus: { value: 0, min: 0, max: 2, step: 0.1 },
 }, { uuid })
 const sphereGeo = new SphereGeometry(0.3, 20, 20)
 const sphereMat = new MeshPhongMaterial({ color: '#82dbc5' })
@@ -53,7 +56,7 @@ onUnmounted(() => {
       :shadow-camera-far="20"
     />
 
-    <SoftShadows :samples="samples" />
+    <SoftShadows v-if="enabled" :samples="samples" :size="size" :focus="focus" />
 
     <TresMesh :position="[0, 1.5, 1]" :scale-y="3" :cast-shadow="true" :receive-shadow="true" name="column">
       <TresBoxGeometry />

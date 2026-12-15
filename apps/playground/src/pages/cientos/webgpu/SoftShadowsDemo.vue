@@ -38,7 +38,7 @@ const checks = [
   'Shadows are sharp near the contact point and soft far from it: the column base is sharp, the high spheres cast wide soft shadows',
   '`enabled: false` gives the default hard PCF shadows. `enabled: true` brings the soft shadows back',
   '`size` makes the far shadows softer or sharper. `samples` trades noise for cost. `focus` shifts the sharp point',
-  '`renderer: webgl` shows the GLSL SoftShadows, which does not compile on three r186 (shader errors in the console). That is a known bug of the root entry',
+  '`renderer: webgl` shows the GLSL SoftShadows with the same look and no shader errors. It switches the renderer to BasicShadowMap while it is mounted',
   'The same result on the WebGL2 fallback',
   'No errors and no <SoftShadows> WebGPU warning in the console (backend webgpu and the WebGL2 fallback)',
 ]
