@@ -1,3 +1,4 @@
+import { Euler } from 'three'
 import { toRaw } from 'vue'
 import type { Scene, Texture } from 'three'
 
@@ -19,26 +20,30 @@ function copy<K extends keyof SceneEnvironment>(from: SceneEnvironment, to: Scen
 }
 
 // <Suspense> sets up the next <Environment> before it unmounts the previous one,
-// so the first owner to leave hands its saved values to the next owner.
+// so the first owner to leave hands its saved values to the later owners.
 export function saveSceneEnvironment(scene: Scene) {
   const stack = savedByScene.get(scene) ?? []
   savedByScene.set(scene, stack)
 
   const saved = {} as SceneEnvironment
   for (const key of [...TEXTURE_KEYS, ...SETTING_KEYS]) { copy(scene, saved, key) }
+  // Clone the rotations, because the caller can pass the scene's own Euler and change it in place.
+  if (saved.environmentRotation instanceof Euler) { saved.environmentRotation = saved.environmentRotation.clone() }
+  if (saved.backgroundRotation instanceof Euler) { saved.backgroundRotation = saved.backgroundRotation.clone() }
   stack.push(saved)
 
-  return (ownTextures: Texture[]) => {
+  return (ownTextures: Texture[], clearedBackground = false) => {
     const isOwn = (value: unknown) => ownTextures.some(texture => toRaw(texture) === toRaw(value))
     const index = stack.indexOf(saved)
-    const next = stack[index + 1]
-    const restoreInto = next ?? scene
     stack.splice(index, 1)
+    const later = stack.slice(index)
 
-    for (const key of SETTING_KEYS) { copy(saved, restoreInto, key) }
-    for (const key of TEXTURE_KEYS) {
-      if (restoreInto[key] === null || isOwn(restoreInto[key])) { copy(saved, restoreInto, key) }
-      if (next && isOwn(scene[key])) { copy(saved, scene, key) }
+    for (const key of SETTING_KEYS) { copy(saved, later[0] ?? scene, key) }
+    for (const target of [...later, scene]) {
+      // While a later owner is mounted, a null background on the scene is its own.
+      const ownsNull = clearedBackground && (target !== scene || later.length === 0)
+      if (isOwn(target.environment)) { copy(saved, target, 'environment') }
+      if (isOwn(target.background) || (ownsNull && target.background === null)) { copy(saved, target, 'background') }
     }
   }
 }

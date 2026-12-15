@@ -26,11 +26,11 @@ it('puts back the values that the scene had before', () => {
 
   assert.equal(scene.environment, userEnvironment)
   assert.equal(scene.background, userBackground)
-  assert.equal(scene.backgroundRotation, userRotation)
+  assert.deepEqual(scene.backgroundRotation.toArray(), userRotation.toArray())
   assert.equal(scene.environmentIntensity, 0.3)
 })
 
-it('puts back a background that was cleared, and keeps a texture that something else set', () => {
+it('puts back a background that it cleared, and keeps a texture that something else set', () => {
   const scene = new Scene()
   const userBackground = new Color('red')
   scene.background = userBackground
@@ -39,7 +39,7 @@ it('puts back a background that was cleared, and keeps a texture that something 
   const [own, foreign] = [new Texture(), new Texture()]
   scene.background = null
   scene.environment = foreign
-  restore([own])
+  restore([own], true)
 
   assert.equal(scene.background, userBackground)
   assert.equal(scene.environment, foreign)
@@ -77,5 +77,66 @@ it('takes its own texture off the scene while the next owner still loads', () =>
 
   restoreFirst([own])
   assert.equal(scene.environment, null)
+  assert.equal(scene.background, null)
+})
+
+it('keeps a null that the user set while mounted', () => {
+  const scene = new Scene()
+  Object.assign(scene, { environment: new Texture(), background: new Color('red') })
+
+  const restore = saveSceneEnvironment(scene)
+  const own = new Texture()
+  Object.assign(scene, { environment: null, background: null })
+  restore([own])
+
+  assert.equal(scene.environment, null)
+  assert.equal(scene.background, null)
+})
+
+it('puts back the rotation values when the caller changed the scene\'s own Euler in place', () => {
+  const scene = new Scene()
+  scene.backgroundRotation.set(1, 2, 3)
+  scene.environmentRotation.set(1, 2, 3)
+
+  const restore = saveSceneEnvironment(scene)
+  scene.backgroundRotation.set(4, 5, 6)
+  scene.environmentRotation.set(4, 5, 6)
+  restore([])
+
+  assert.deepEqual(scene.backgroundRotation.toArray(), [1, 2, 3, 'XYZ'])
+  assert.deepEqual(scene.environmentRotation.toArray(), [1, 2, 3, 'XYZ'])
+})
+
+it('does not give a disposed texture back to any later owner', () => {
+  const scene = new Scene()
+  const userEnvironment = new Texture()
+  scene.environment = userEnvironment
+  const [first, second, third] = [new Texture(), new Texture(), new Texture()]
+
+  const restoreFirst = saveSceneEnvironment(scene)
+  scene.environment = first
+  const restoreSecond = saveSceneEnvironment(scene)
+  const restoreThird = saveSceneEnvironment(scene)
+
+  restoreFirst([first])
+  scene.environment = second
+  restoreSecond([second])
+  scene.environment = third
+  restoreThird([third])
+
+  assert.equal(scene.environment, userEnvironment)
+})
+
+it('keeps the background null of a later owner on the scene', () => {
+  const scene = new Scene()
+  scene.background = new Color('red')
+  const [first, second] = [new Texture(), new Texture()]
+
+  const restoreFirst = saveSceneEnvironment(scene)
+  Object.assign(scene, { environment: first, background: null })
+  saveSceneEnvironment(scene)
+  scene.environment = second
+  restoreFirst([first], true)
+
   assert.equal(scene.background, null)
 })

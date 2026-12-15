@@ -130,7 +130,7 @@ texture.value = useEnvironmentTexture.value
 onBeforeUnmount(() => {
   const ownTextures = [fbo.value?.texture, useEnvironmentTexture.value].filter(texture => !!texture)
   // Restore before dispose: WebGPURenderer re-creates a disposed texture that the scene still uses.
-  restoreScene(ownTextures)
+  restoreScene(ownTextures, !props.background)
   // TresCanvas disposes the renderer before its children, and WebGLRenderer then throws on a cube target.
   if (!scene.value.__tres.isUnmounting) { fbo.value?.dispose() }
   // WebGPURenderer releases the PMREM only on the dispose event of the texture.
