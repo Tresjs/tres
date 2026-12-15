@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useLoop, useTresContext } from '@tresjs/core'
 import { BackSide, BoxGeometry, CubeCamera, Mesh, MeshBasicMaterial } from 'three'
-import { onUnmounted, ref, toRaw, useSlots, watch } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, toRaw, useSlots, watch } from 'vue'
 import type { CubeTexture, Texture, WebGLCubeRenderTarget } from 'three'
 import type { Ref } from 'vue'
 import { useEnvironment } from '.'
 import EnvironmentScene from './EnvironmentScene'
+import { saveSceneEnvironment } from './saveSceneEnvironment'
 import type { EnvironmentOptions } from './const'
 import { createCubeRenderTarget } from '../../../utils/createCubeRenderTarget'
 
@@ -31,10 +32,11 @@ const { extend, renderer, scene } = useTresContext()
 extend({ EnvironmentScene })
 
 let slots = null as any
-const fbo = ref<WebGLCubeRenderTarget | null>(null)
+const fbo = shallowRef<WebGLCubeRenderTarget | null>(null)
 let cubeCamera: CubeCamera | null = null
 const environmentScene = ref<EnvironmentScene | null>(null)
 
+const restoreScene = saveSceneEnvironment(scene.value)
 const useEnvironmentTexture = await useEnvironment(props, fbo)
 
 const { onBeforeRender } = useLoop()
@@ -110,6 +112,8 @@ watch(() => useSlots().default, (value) => {
     if (Array.isArray(slots) && slots.length > 0) {
       extend({ EnvironmentScene })
       fbo.value = createCubeRenderTarget(props.resolution)
+      // The first cube render makes this 0. WebGLRenderer releases the PMREM on dispose only if it starts at 0.
+      fbo.value.texture.pmremVersion = -1
       cubeCamera = new CubeCamera(props.near, props.far, fbo.value)
       setTextureEnvAndBG(fbo.value)
       return
@@ -122,9 +126,16 @@ watch(() => useSlots().default, (value) => {
 
 texture.value = useEnvironmentTexture.value
 
-onUnmounted(() => {
-  environmentScene.value?.dispose()
-  fbo.value?.dispose()
+// TresEnvironmentScene is not disposed here, because Tres does it when it removes the node.
+onBeforeUnmount(() => {
+  const ownTextures = [fbo.value?.texture, useEnvironmentTexture.value].filter(texture => !!texture)
+  // Restore before dispose: WebGPURenderer re-creates a disposed texture that the scene still uses.
+  restoreScene(ownTextures)
+  // TresCanvas disposes the renderer before its children, and WebGLRenderer then throws on a cube target.
+  if (!scene.value.__tres.isUnmounting) { fbo.value?.dispose() }
+  // WebGPURenderer releases the PMREM only on the dispose event of the texture.
+  ownTextures.forEach(texture => texture.dispose())
+  renderer.invalidate()
 })
 </script>
 

@@ -4,8 +4,7 @@ import type { WebGLRendererParameters } from 'three'
 import { WebGLRenderer } from 'three'
 import { toValue, watch } from 'vue'
 
-/** Reloads the page with `key=value` in the query string. */
-export function reloadWithQuery(key: string, value: string) {
+function reloadWithQuery(key: string, value: string) {
   const url = new URL(location.href)
   url.searchParams.set(key, value)
   location.href = url.toString()
@@ -23,8 +22,7 @@ const createWebGLRenderer = (parameters: WebGLRendererParameters) => (ctx: TresR
  * `/webgpu` TresCanvas: undefined keeps its WebGPURenderer default. `parameters` go to the
  * WebGLRenderer, for a page that needs `alpha`, for example.
  *
- * A change reloads the page instead of remounting the canvas, so no component has to survive a
- * dispose. `<Environment>` with Lightformer children, for example, throws when it unmounts.
+ * A change reloads the page, so each renderer starts with a new canvas and a new scene.
  */
 export function useRendererSwitch(uuid: string, parameters: WebGLRendererParameters = {}) {
   const initial = new URLSearchParams(location.search).get('renderer') === 'webgl' ? 'webgl' : 'webgpu'
