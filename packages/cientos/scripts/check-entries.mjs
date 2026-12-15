@@ -21,14 +21,11 @@ const WEBGL_ONLY = new Set([
   'Line2',
   'QuadraticBezierLine',
   // three-stdlib GLSL objects and WebGL-only renderer APIs (Tier 3)
-  'BakeShadows',
   'Lensflare',
   'Ocean',
   'Reflector',
   'Refractor',
   'Sky',
-  'SoftShadows',
-  'Stage',
 ])
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '../dist')

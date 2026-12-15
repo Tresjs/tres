@@ -46,6 +46,8 @@ The `@tresjs/post-processing/webgpu` entry ([src/webgpu.ts](src/webgpu.ts)), bui
 
 The tests run against core's source (aliases in [vitest.config.ts](vitest.config.ts)) and core's test utils, so they use the real `useRenderPipeline`.
 
+The `/webgpu` entry needs three r183+ (core imports `RenderPipeline` from `three/webgpu`) and `@tresjs/core` 5.11+ (`useRenderPipeline`). The `three` peer stays `>=0.169` because the root entry still supports r169. On an older three, the import of `RenderPipeline` fails before any code of this package runs, so a revision check here cannot warn.
+
 Code that the root entry reaches must not import `three/webgpu`, `three/tsl` or `@tresjs/core/webgpu`. [scripts/check-entries.mjs](scripts/check-entries.mjs) fails the build if it does. Only `src/webgpu.ts` imports `src/core/webgpu/`.
 
 ### Custom Effects (`src/core/pmndrs/custom/`)

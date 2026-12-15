@@ -4,28 +4,17 @@ import type { TresRenderer } from '@tresjs/core'
 import type { Camera, Scene } from 'three'
 import { ShaderChunk, WebGLRenderer } from 'three'
 import { onUnmounted, watch } from 'vue'
-import { useWebGPUSupportWarning } from '../../utils/useWebGPUSupportWarning'
+import { useWebGPUSupportWarning } from '../../../utils/useWebGPUSupportWarning'
+import type { SoftShadowsProps } from './props'
+import { softShadowsDefaults } from './props'
 
 // NOTE: Sources
 // https://github.com/mrdoob/three.js/blob/master/examples/webgl_shadowmap_pcss.html
 // https://github.com/pmndrs/drei/blob/master/src/core/softShadows.tsx
 
-interface SoftShadowsProps {
-  /** Size of the light source (the larger the softer the light), default: 25 */
-  size?: number
-  /** Number of samples (more samples less noise but more expensive), default: 10 */
-  samples?: number
-  /** Depth focus, use it to shift the focal point (where the shadow is the sharpest), default: 0 (the beginning) */
-  focus?: number
-}
+const props = withDefaults(defineProps<SoftShadowsProps>(), softShadowsDefaults)
 
-const props = withDefaults(defineProps<SoftShadowsProps>(), {
-  size: 25,
-  samples: 10,
-  focus: 0,
-})
-
-useWebGPUSupportWarning('SoftShadows', 'patches three\'s GLSL shader chunks')
+useWebGPUSupportWarning('SoftShadows', 'patches three\'s GLSL shader chunks. Import SoftShadows from @tresjs/cientos/webgpu instead')
 
 const PCSSGetShadow = `
 return PCSS( shadowMap, shadowCoord );

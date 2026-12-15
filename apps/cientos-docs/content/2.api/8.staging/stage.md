@@ -90,3 +90,29 @@ When using custom shadow configuration, you can pass an object with the followin
 | **size** | Shadow map size | `1024` |
 
 Additionally inherits all props from `AccumulativeShadowsProps`, `RandomizedLightsProps`, and `ContactShadowsProps`, except the randomized lights' `size`, which Stage derives from the content's bounds.
+
+## WebGPU
+
+Import `Stage` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tresjs/core/webgpu`. That version has the same props and uses the WebGPU versions of [`ContactShadows`](/api/light-shadow/contact-shadows) and [`AccumulativeShadows`](/api/light-shadow/accumulative-shadows). See [WebGPU](/getting-started/webgpu).
+
+```vue
+<script setup lang="ts">
+import { TresCanvas } from '@tresjs/core/webgpu'
+import { OrbitControls, Stage } from '@tresjs/cientos/webgpu'
+</script>
+
+<template>
+  <TresCanvas shadows>
+    <TresPerspectiveCamera :position="[0, 3, 5]" />
+    <OrbitControls make-default />
+    <Stage shadows="accumulative">
+      <TresMesh cast-shadow>
+        <TresBoxGeometry />
+        <TresMeshStandardMaterial color="orange" />
+      </TresMesh>
+    </Stage>
+  </TresCanvas>
+</template>
+```
+
+`WebGPURenderer` blends in linear color space, so soft shadows look lighter than with `WebGLRenderer`.
