@@ -14,6 +14,7 @@ const SETTING_KEYS = [
 type SceneEnvironment = Pick<Scene, typeof TEXTURE_KEYS[number] | typeof SETTING_KEYS[number]>
 
 const savedByScene = new WeakMap<Scene, SceneEnvironment[]>()
+const inheritedBackgroundClears = new WeakSet<SceneEnvironment>()
 
 function copy<K extends keyof SceneEnvironment>(from: SceneEnvironment, to: SceneEnvironment, key: K) {
   to[key] = from[key]
@@ -34,14 +35,16 @@ export function saveSceneEnvironment(scene: Scene) {
 
   return (ownTextures: Texture[], clearedBackground = false) => {
     const isOwn = (value: unknown) => ownTextures.some(texture => toRaw(texture) === toRaw(value))
+    const cleared = clearedBackground || inheritedBackgroundClears.has(saved)
     const index = stack.indexOf(saved)
     stack.splice(index, 1)
     const later = stack.slice(index)
 
     for (const key of SETTING_KEYS) { copy(saved, later[0] ?? scene, key) }
+    // A null background on the scene can be this owner's or the next one's, so the next one restores it.
+    if (cleared && later[0] && scene.background === null) { inheritedBackgroundClears.add(later[0]) }
     for (const target of [...later, scene]) {
-      // While a later owner is mounted, a null background on the scene is its own.
-      const ownsNull = clearedBackground && (target !== scene || later.length === 0)
+      const ownsNull = cleared && (target !== scene || later.length === 0)
       if (isOwn(target.environment)) { copy(saved, target, 'environment') }
       if (isOwn(target.background) || (ownsNull && target.background === null)) { copy(saved, target, 'background') }
     }

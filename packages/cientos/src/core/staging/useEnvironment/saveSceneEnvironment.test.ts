@@ -140,3 +140,18 @@ it('keeps the background null of a later owner on the scene', () => {
 
   assert.equal(scene.background, null)
 })
+
+it('passes a background clear to the next owner, so the last one to leave restores it', () => {
+  const scene = new Scene()
+  const userBackground = new Color('red')
+  scene.background = userBackground
+  const first = new Texture()
+
+  const restoreFirst = saveSceneEnvironment(scene)
+  Object.assign(scene, { environment: first, background: null })
+  const restoreSecond = saveSceneEnvironment(scene)
+  restoreFirst([first], true)
+  restoreSecond([])
+
+  assert.equal(scene.background, userBackground)
+})
