@@ -123,6 +123,16 @@ export const webgpuRoutes = [
     component: () => import('@/pages/cientos/webgpu/AccumulativeShadowsDemo.vue'),
   },
   {
+    path: '/cientos/webgpu/bake-shadows',
+    name: 'BakeShadows (WebGPU)',
+    component: () => import('@/pages/cientos/webgpu/BakeShadowsDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/soft-shadows',
+    name: 'SoftShadows (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/SoftShadowsDemo.vue'),
+  },
+  {
     path: '/cientos/webgpu/stage',
     name: 'Stage (WebGPU, TSL shadows)',
     component: () => import('@/pages/cientos/webgpu/StageDemo.vue'),

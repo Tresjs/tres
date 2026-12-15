@@ -66,3 +66,15 @@ function onLoop({ elapsed }: { elapsed: number }) {
 </template>
 
 ```
+
+## WebGPU
+
+Import `BakeShadows` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tresjs/core/webgpu`. It has no props, as in the root entry. See [WebGPU](/getting-started/webgpu).
+
+`WebGPURenderer` has no `renderer.shadowMap.autoUpdate`. Thus `BakeShadows` sets `shadow.autoUpdate` to `false` on each light that casts shadows when it mounts.
+
+::prose-warning
+**Limit:** a light that you add after `BakeShadows` mounts is not baked, and it updates its shadow each frame. Mount the lights in the same render as `BakeShadows`, or remount `BakeShadows` after you add a light.
+::
+
+When `BakeShadows` unmounts, the shadows update each frame again. This is the same under `WebGLRenderer`.

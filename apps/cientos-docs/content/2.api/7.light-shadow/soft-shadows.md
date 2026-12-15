@@ -42,3 +42,21 @@ import { TresCanvas } from "@tresjs/core";
 | size | Size of the light source (the larger the softer the light) | `25` |
 | samples | Number of samples (more samples less noise but more expensive) | `10` |
 | focus | Depth focus, use it to shift the focal point (where the shadow is the sharpest) | `0` (the beginning) |
+
+## WebGPU
+
+Import `SoftShadows` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tresjs/core/webgpu`. It has the same props. It does not patch shader chunks. It sets a TSL PCSS filter as the `shadow.filterNode` of each light that casts shadows. See [WebGPU](/getting-started/webgpu).
+
+::prose-warning
+**Limit:** `SoftShadows` changes only the lights that are in the scene when it mounts and that did not render a shadow yet. `WebGPURenderer` builds the shadow filter of a light once, at the first shadow render of that light. Thus these lights keep hard shadows:
+
+- a light that rendered its shadow before `SoftShadows` mounted, for example when you show `SoftShadows` with `v-if` later. `SoftShadows` logs a warning that names the light.
+- a light that you add after `SoftShadows` mounted, for example a light in a model that loads later or a light with `v-if`.
+
+Mount `SoftShadows` in the same render as the lights. To change the lights, remount the `TresCanvas`.
+::
+
+Two other things are different from `WebGLRenderer`:
+
+- When `SoftShadows` unmounts, the lights change to a PCF filter. Changing props or mounting again does not recompile shaders.
+- Point lights keep their default filter, as in the root entry.
