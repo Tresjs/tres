@@ -140,14 +140,19 @@ const isWebGLRenderer = renderer instanceof WebGLRenderer
 const switchesToBasicShadowMap = !packedDepth && isWebGLRenderer
 let isInjected = false
 
-// A frozen light (shadow.autoUpdate = false) skips the target rebuild, so it would keep the old compare mode.
+// three rebuilds a shadow target for a new type only in the frame of the change, which frozen or hidden lights miss.
+// A null map makes three build a target for the current type whenever the light next renders.
 function setShadowMapType(type: ShadowMapType) {
   if (!(renderer instanceof WebGLRenderer) || renderer.shadowMap.type === type) { return }
   renderer.shadowMap.type = type
   renderer.shadowMap.needsUpdate = true
   scene.value.traverse((object) => {
     const shadow = (object as { shadow?: LightShadow }).shadow
-    if (shadow?.map) { shadow.needsUpdate = true }
+    if (!shadow?.map) { return }
+    shadow.map.depthTexture?.dispose()
+    shadow.map.dispose()
+    shadow.map = null
+    shadow.needsUpdate = true
   })
 }
 
