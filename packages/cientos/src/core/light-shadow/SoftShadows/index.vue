@@ -194,7 +194,8 @@ function reset(renderer: TresRenderer, scene: Scene, camera: Camera) {
 onUnmounted(() => {
   if (!isInjected) { return }
   ShaderChunk.shadowmap_pars_fragment = originalShadowsFragment
-  if (switchesToBasicShadowMap) {
+  // A type other than Basic means TresCanvas changed shadowMapType after mount, so that newer type stays.
+  if (switchesToBasicShadowMap && renderer.shadowMap.type === BasicShadowMap) {
     setShadowMapType(originalShadowMapType)
   }
   if (camera.value) {
