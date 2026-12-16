@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { logWarning, useTres } from '@tresjs/core'
 import type { TresRenderer } from '@tresjs/core'
-import type { Camera, Material, Scene } from 'three'
+import type { Camera, LightShadow, Material, Scene, ShadowMapType } from 'three'
 import { BasicShadowMap, ShaderChunk, WebGLRenderer } from 'three'
 import { onUnmounted, watch } from 'vue'
 import { useWebGPUSupportWarning } from '../../../utils/useWebGPUSupportWarning'
@@ -140,6 +140,17 @@ const isWebGLRenderer = renderer instanceof WebGLRenderer
 const switchesToBasicShadowMap = !packedDepth && isWebGLRenderer
 let isInjected = false
 
+// A frozen light (shadow.autoUpdate = false) skips the target rebuild, so it would keep the old compare mode.
+function setShadowMapType(type: ShadowMapType) {
+  if (!(renderer instanceof WebGLRenderer) || renderer.shadowMap.type === type) { return }
+  renderer.shadowMap.type = type
+  renderer.shadowMap.needsUpdate = true
+  scene.value.traverse((object) => {
+    const shadow = (object as { shadow?: LightShadow }).shadow
+    if (shadow?.map) { shadow.needsUpdate = true }
+  })
+}
+
 function injectSoftShadowsFragment(renderer: TresRenderer, props: SoftShadowsProps) {
   const injectAt = frustumTestIndex + frustumTestOpen.length
   const pcssReturn = hasShadowIntensity
@@ -153,7 +164,7 @@ function injectSoftShadowsFragment(renderer: TresRenderer, props: SoftShadowsPro
     renderer.shadowMap.enabled = true
   }
   if (switchesToBasicShadowMap) {
-    renderer.shadowMap.type = BasicShadowMap
+    setShadowMapType(BasicShadowMap)
   }
 }
 
@@ -179,7 +190,7 @@ onUnmounted(() => {
   if (!isInjected) { return }
   ShaderChunk.shadowmap_pars_fragment = originalShadowsFragment
   if (switchesToBasicShadowMap) {
-    renderer.shadowMap.type = originalShadowMapType
+    setShadowMapType(originalShadowMapType)
   }
   if (camera.value) {
     reset(renderer, scene.value, camera.value)
