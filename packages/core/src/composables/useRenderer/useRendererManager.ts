@@ -1,4 +1,4 @@
-import type { ColorRepresentation, ColorSpace, Object3D, ShadowMapType, ToneMapping, WebGLRenderer } from 'three'
+import type { ColorRepresentation, ColorSpace, LightShadow, Object3D, ShadowMapType, ToneMapping, WebGLRenderer } from 'three'
 
 import type { TresContext } from '../useTresContextProvider'
 
@@ -7,7 +7,7 @@ import {
   useTimeout,
 } from '@vueuse/core'
 import { Material, Mesh, NoColorSpace, PCFShadowMap, PCFSoftShadowMap } from 'three'
-import { computed, nextTick, onUnmounted, ref, toValue, watch, watchEffect } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, toValue, watch, watchEffect } from 'vue'
 import type { MaybeRef, MaybeRefOrGetter, Reactive, ShallowRef } from 'vue'
 import type { Renderer } from 'three/webgpu'
 
@@ -18,7 +18,7 @@ import { logWarning } from '../../utils/logger'
 import type { SizesType } from '../useSizes'
 import type { UseCameraReturn } from '../useCamera'
 import type { TresScene } from '../../types'
-import { isFunction, isWebGPURenderer } from '../../utils/is'
+import { isFunction, isWebGLRenderer, isWebGPURenderer } from '../../utils/is'
 import { useCreateRafLoop } from '../useCreateRafLoop'
 import { TresRendererError } from '../../utils/error'
 import { revision } from '../../core/revision'
@@ -474,14 +474,56 @@ export function useBaseRendererManager(
     forceMaterialUpdate()
   })
 
-  watchEffect(() => {
-    if (!isInitialized.value) { return }
-    // `PCFSoftShadowMap` is deprecated on WebGL, and WebGPU removed it in r186 (three warns and
-    // falls back to `PCFShadowMap`, which is soft there now). Keep the soft default only where it works.
-    const fallback = isWebGPURenderer(renderer) && revision < WEBGPU_PCF_SOFT_REMOVED_REVISION ? PCFSoftShadowMap : PCFShadowMap
-    renderer.shadowMap.type = options.shadowMapType ?? fallback
-    forceMaterialUpdate()
+  // `PCFSoftShadowMap` is deprecated on WebGL, and WebGPU removed it in r186 (three warns and
+  // falls back to `PCFShadowMap`, which is soft there now). Keep the soft default only where it works.
+  const defaultShadowMapType = isWebGPURenderer(renderer) && revision < WEBGPU_PCF_SOFT_REMOVED_REVISION ? PCFSoftShadowMap : PCFShadowMap
+
+  // One entry per holder, so two holders of the same type release independently.
+  const shadowMapTypeOverrides = shallowRef<{ type: ShadowMapType }[]>([])
+
+  /**
+   * Sets `renderer.shadowMap.type` until the returned function is called, over the `shadowMapType` option.
+   * The newest active override wins. When the last one is released, the `shadowMapType` option applies again.
+   */
+  const overrideShadowMapType = (type: ShadowMapType) => {
+    const entry = { type }
+    shadowMapTypeOverrides.value = [...shadowMapTypeOverrides.value, entry]
+    let released = false
+    return () => {
+      if (released) { return }
+      released = true
+      shadowMapTypeOverrides.value = shadowMapTypeOverrides.value.filter(item => item !== entry)
+    }
+  }
+
+  const shadowMapType = computed(() => {
+    const overrides = shadowMapTypeOverrides.value
+    return overrides[overrides.length - 1]?.type ?? options.shadowMapType ?? defaultShadowMapType
   })
+
+  // three reallocates a shadow target only in the frame of a type change, which frozen or hidden lights miss.
+  // A null map makes three build a target of the current type when the light next renders.
+  const rebuildShadowTargets = (webglRenderer: WebGLRenderer) => {
+    webglRenderer.shadowMap.needsUpdate = true
+    scene.value.traverse((object) => {
+      const shadow = (object as { shadow?: LightShadow }).shadow
+      if (!shadow?.map) { return }
+      shadow.map.depthTexture?.dispose()
+      shadow.map.dispose()
+      shadow.map = null
+      shadow.needsUpdate = true
+    })
+  }
+
+  watch([shadowMapType, isInitialized], ([type, initialized]) => {
+    if (!initialized) { return }
+    const changed = renderer.shadowMap.type !== type
+    renderer.shadowMap.type = type
+    if (changed && isWebGLRenderer(renderer)) {
+      rebuildShadowTargets(renderer)
+    }
+    forceMaterialUpdate()
+  }, { immediate: true })
 
   onUnmounted(() => {
     renderer.dispose()
@@ -501,6 +543,7 @@ export function useBaseRendererManager(
     canBeInvalidated,
     mode: toValue(options.renderMode),
     replaceRenderFunction,
+    overrideShadowMapType,
     isInitialized,
     error,
   }

@@ -68,6 +68,10 @@ _Avoid_: request render, mark dirty, refresh
 Drawing exactly one frame while in `manual` render mode.
 _Avoid_: step, tick, next frame
 
+**Shadow map type override**:
+A `renderer.shadowMap.type` that a component holds over the `shadowMapType` option until it releases it. The newest active override wins.
+_Avoid_: shadow type request, shadow type lock
+
 ### TSL (`@tresjs/core/webgpu`)
 
 **TSL store**:
