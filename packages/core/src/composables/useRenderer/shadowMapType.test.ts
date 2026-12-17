@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { BasicShadowMap, DepthTexture, DirectionalLight, PCFShadowMap, Scene, SpotLight, VSMShadowMap, WebGLRenderTarget } from 'three'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, reactive } from 'vue'
 import type { TresScene } from '../../types'
 import { createStubRenderer } from '../../utils/test/tresContext'
@@ -148,6 +148,25 @@ describe('shadow map type override', () => {
 
     expect(scene.children[0]).toBeInstanceOf(SpotLight)
     expect((scene.children[0] as SpotLight).shadow.map).toBe(target)
+  })
+
+  describe('in on-demand render mode', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('draws a frame when the type changes on an idle canvas', async () => {
+      vi.useFakeTimers()
+      const { ctx } = await mountCanvas({ renderMode: 'on-demand', shadowMapType: PCFShadowMap })
+      const draw = vi.fn((notifyFrameRendered: () => void) => notifyFrameRendered())
+      ctx.renderer.replaceRenderFunction(draw)
+      await vi.advanceTimersByTimeAsync(100)
+      const drawsWhenIdle = draw.mock.calls.length
+      expect(drawsWhenIdle).toBeGreaterThan(0)
+
+      ctx.renderer.overrideShadowMapType(BasicShadowMap)
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(draw.mock.calls.length).toBe(drawsWhenIdle + 1)
+    })
   })
 
   it('does not rebuild shadow targets under a WebGPU renderer', async () => {

@@ -523,6 +523,9 @@ export function useBaseRendererManager(
       rebuildShadowTargets(renderer)
     }
     forceMaterialUpdate()
+    if (changed) {
+      invalidate()
+    }
   }, { immediate: true })
 
   onUnmounted(() => {
