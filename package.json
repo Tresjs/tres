@@ -29,7 +29,7 @@
     "monocubo": "node tools/monocubo/dist/index.js",
     "sponsorkit": "sponsorkit",
     "check:publish": "node tools/guards/check-tarball-specifiers.mjs",
-    "release": "nx release --skip-publish --group=core",
+    "release": "nx release --skip-publish",
     "release:version": "nx release version",
     "release:dry-run": "nx release --dry-run --skip-publish --group=core"
   },
