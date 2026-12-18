@@ -2,6 +2,7 @@
 import { Box, CameraControls } from '@tresjs/cientos'
 import { TresCanvas } from '@tresjs/core'
 import { useControls } from '@tresjs/leches'
+import { shallowRef } from 'vue'
 
 const uuid = inject(`uuid`)
 
@@ -20,12 +21,39 @@ const { minPolarAngle, maxPolarAngle, minAzimuthAngle, maxAzimuthAngle, minDista
   dollySpeed: { value: 1.0, min: 0, max: 5, step: 0.1 },
   truckSpeed: { value: 2.0, min: 0, max: 10, step: 0.5 },
 }, { uuid })
+
+const controlsRef = shallowRef()
+const boxRef = shallowRef()
+
+useControls('Methods', {
+  fitToBox: {
+    type: 'button',
+    label: 'Fit to box',
+    onClick: () => controlsRef.value?.instance?.fitToBox(boxRef.value?.instance, true, {
+      paddingTop: 1,
+      paddingRight: 1,
+      paddingBottom: 1,
+      paddingLeft: 1,
+    }),
+  },
+  rotate: {
+    type: 'button',
+    label: 'Rotate 45°',
+    onClick: () => controlsRef.value?.instance?.rotate(Math.PI / 4, 0, true),
+  },
+  reset: {
+    type: 'button',
+    label: 'Reset',
+    onClick: () => controlsRef.value?.instance?.reset(true),
+  },
+}, { uuid })
 </script>
 
 <template>
   <TresCanvas clear-color="#82DBC5">
     <TresPerspectiveCamera :position="[5, 5, 5]" />
     <CameraControls
+      ref="controlsRef"
       make-default
       :min-polar-angle="minPolarAngle"
       :max-polar-angle="maxPolarAngle"
@@ -42,7 +70,7 @@ const { minPolarAngle, maxPolarAngle, minAzimuthAngle, maxAzimuthAngle, minDista
       :truck-speed="truckSpeed"
     />
     <TresGridHelper :position="[0, -1, 0]" />
-    <Box :scale="2">
+    <Box ref="boxRef" :scale="2">
       <TresMeshToonMaterial color="orange" />
     </Box>
     <TresAmbientLight />
