@@ -147,6 +147,8 @@ For detailed technical information about prop reactivity, see [GitHub Issue #982
   - `PCFShadowMap` - Percentage-Closer Filtering shadows (good quality/performance balance). Soft on WebGPU since r186.
   - `PCFSoftShadowMap` - Deprecated. three falls back to `PCFShadowMap` and logs a warning on WebGL, and on WebGPU since r186.
   - `VSMShadowMap` - Variance Shadow Maps (advanced technique)
+
+  A component can hold another type for a time with [`overrideShadowMapType`](/api/composables/use-tres-context#shadow-map-type-override). The prop applies again when the last override is released.
   ::::
 
   ::::field{name="stencil" type="boolean"}
