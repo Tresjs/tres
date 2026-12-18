@@ -1,3 +1,17 @@
+## 5.11.0 (2026-12-18)
+
+### 🚀 Features
+
+- **cientos:** add Stage to /webgpu entry ([#1584](https://github.com/Tresjs/tres/pull/1584))
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.13.0
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
 ## 5.10.0 (2026-11-17)
 
 ### 🧱 Updated Dependencies

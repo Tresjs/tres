@@ -1,3 +1,21 @@
+## 3.15.0 (2026-12-18)
+
+### 🚀 Features
+
+- **postprocessing:** negotiate MRT buffers in the WebGPU EffectComposer ([#1580](https://github.com/Tresjs/tres/pull/1580))
+
+### 🩹 Fixes
+
+- **postprocessing:** require @tresjs/core 5.11 for the webgpu entry ([#1586](https://github.com/Tresjs/tres/pull/1586))
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.13.0
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
 ## 3.14.0 (2026-11-23)
 
 ### 🚀 Features

@@ -1,3 +1,25 @@
+## 5.14.0 (2026-12-18)
+
+### 🚀 Features
+
+- **cientos:** add BakeShadows and SoftShadows to /webgpu entry ([#1587](https://github.com/Tresjs/tres/pull/1587))
+- **cientos:** add Stage to /webgpu entry ([#1584](https://github.com/Tresjs/tres/pull/1584))
+- **cientos:** add AccumulativeShadows to /webgpu entry ([#1583](https://github.com/Tresjs/tres/pull/1583))
+
+### 🩹 Fixes
+
+- **cientos:** make SoftShadows compile on three r182+ ([#1589](https://github.com/Tresjs/tres/pull/1589))
+- **cientos:** clean up the scene when Environment unmounts ([#1588](https://github.com/Tresjs/tres/pull/1588))
+- **cientos:** fix CubeCamera and Environment under WebGPURenderer ([#1582](https://github.com/Tresjs/tres/pull/1582))
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.13.0
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
 ## 5.13.0 (2026-11-23)
 
 ### 🚀 Features
