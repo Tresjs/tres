@@ -30,6 +30,10 @@ _Avoid_: constructor props, params
 Assigning a child object onto a named property of its parent (such as `material` or `geometry`) instead of adding it as a scene-graph child.
 _Avoid_: slot, bind, mount on
 
+**Assigned prop**:
+A prop whose new object Tres assigns to the instance, instead of copying its values into the current object. Listed in the `assign` option of `extend`.
+_Avoid_: reference prop, replaced prop
+
 **Pierced prop**:
 A prop written with dashes that sets a nested Three.js property, such as `position-x` or `rotation-y`.
 _Avoid_: nested prop, dot prop, deep prop
@@ -63,3 +67,33 @@ _Avoid_: request render, mark dirty, refresh
 **Advance**:
 Drawing exactly one frame while in `manual` render mode.
 _Avoid_: step, tick, next frame
+
+**Shadow map type override**:
+A `renderer.shadowMap.type` that a component holds over the `shadowMapType` option until it releases it. The newest active override wins.
+_Avoid_: shadow type request, shadow type lock
+
+### TSL (`@tresjs/core/webgpu`)
+
+**TSL store**:
+The per-canvas collections of uniforms, nodes and passes that the TSL composables share. Created on first use, freed when the canvas unmounts.
+_Avoid_: TSL context, registry, cache
+
+**Scope**:
+A named group of entries inside one TSL store collection, such as the `fog` uniforms.
+_Avoid_: namespace, group
+
+**Uniform**:
+A TSL uniform node whose value changes without rebuilding a graph or recompiling a shader.
+_Avoid_: param, variable
+
+**Rebuild**:
+Building a TSL graph again because its structure changed. It recompiles every material that uses the graph.
+_Avoid_: refresh, recompute
+
+**Generation**:
+The counter that `rebuild*` bumps. Every creator and every `useLocalNodes` graph runs again in a new generation.
+_Avoid_: version, epoch
+
+**Render pipeline**:
+three's `RenderPipeline`, which draws the canvas through post-processing nodes instead of the default render function.
+_Avoid_: post-processing composer, effect composer

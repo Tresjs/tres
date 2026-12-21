@@ -1,10 +1,11 @@
 import { useTres } from '@tresjs/core'
 import type { TresRenderer } from '@tresjs/core'
 import type { MaybeRefOrGetter } from 'vue'
-import { computed, toValue, watchEffect } from 'vue'
-import type { Fog, FogExp2, Scene, Texture } from 'three'
-import { HalfFloatType, CubeCamera as ThreeCubeCamera, WebGLCubeRenderTarget } from 'three'
+import { computed, toValue, watch } from 'vue'
+import type { Fog, FogExp2, Scene, Texture, WebGLCubeRenderTarget } from 'three'
+import { CubeCamera as ThreeCubeCamera } from 'three'
 import { tryOnScopeDispose } from '@vueuse/core'
+import { createCubeRenderTarget } from '../../../utils/createCubeRenderTarget'
 
 export interface CubeCameraOptions {
   /** Resolution of the FBO, 255 */
@@ -24,47 +25,46 @@ export interface CubeCameraOptions {
 }
 
 export function useCubeCamera(props: CubeCameraOptions) {
-  let { resolution, renderer, scene, envMap, fog, near, far } = props
-  renderer = renderer ?? useTres().renderer
-  scene = scene ?? useTres().scene
+  const context = useTres()
 
-  const updateProps = () => {
-    resolution = toValue(props.resolution) ?? 255
-    near = toValue(props.near) ?? 0.1
-    far = toValue(props.far) ?? 1000
-    envMap = toValue(props.envMap) ?? undefined
-    fog = toValue(props.fog) ?? undefined
-    renderer = toValue(props.renderer) ?? renderer
-    scene = toValue(props.scene) ?? scene
+  const fbo = computed(() => createCubeRenderTarget(toValue(props.resolution) ?? 255))
+
+  const disposeTarget = (target: WebGLCubeRenderTarget) => {
+    target.dispose()
+    // WebGPURenderer releases the PMREM only on the dispose event of the texture.
+    target.texture.dispose()
   }
 
-  watchEffect(updateProps)
+  const replacedTargets: WebGLCubeRenderTarget[] = []
+  // Without `sync`, an unmount in the same tick stops this watcher before it records the target.
+  watch(fbo, (_, previous) => { replacedTargets.push(previous) }, { flush: 'sync' })
 
-  const fbo = computed(() => new WebGLCubeRenderTarget(toValue(resolution)))
-  fbo.value.texture.type = HalfFloatType
+  // Call it only after the meshes have the new texture. Another CubeCamera can render them before that,
+  // and WebGPURenderer re-creates a disposed texture that a material still uses.
+  const disposeReplacedTargets = () => replacedTargets.splice(0).forEach(disposeTarget)
 
   tryOnScopeDispose(() => {
-    fbo.value.dispose()
+    disposeReplacedTargets()
+    disposeTarget(fbo.value)
   })
 
-  const camera = computed(() => new ThreeCubeCamera(toValue(near)!, toValue(far)!, toValue(fbo)))
+  const camera = computed(() => new ThreeCubeCamera(toValue(props.near) ?? 0.1, toValue(props.far) ?? 1000, fbo.value))
 
   const update = () => {
-    const s = toValue(scene)!
-    const originalFog = s.fog
-    const originalBackground = s.background
-    s.background = toValue(envMap) || originalBackground
-    s.fog = toValue(fog) || originalFog
-    camera.value.update(toValue(renderer)!, s)
-    s.fog = originalFog
-    s.background = originalBackground
+    const scene = toValue(props.scene) ?? context.scene.value
+    const originalFog = scene.fog
+    const originalBackground = scene.background
+    scene.background = toValue(props.envMap) || originalBackground
+    scene.fog = toValue(props.fog) || originalFog
+    camera.value.update(toValue(props.renderer) ?? context.renderer, scene)
+    scene.fog = originalFog
+    scene.background = originalBackground
   }
-
-  watchEffect(update)
 
   return {
     fbo,
     camera,
     update,
+    disposeReplacedTargets,
   }
 }

@@ -4,7 +4,7 @@ This is the documentation site for `@tresjs/post-processing` built with Nuxt v4 
 
 ## Overview
 
-This app provides docs for TresJS post-processing effects (pmndrs family + three family) with:
+This app provides docs for TresJS post-processing effects (pmndrs family, three family and WebGPU family) with:
 
 - Nuxt v4 with compatibility mode enabled
 - Nuxt UI v4 for beautiful, accessible components
@@ -42,10 +42,11 @@ Content is organized in numbered directories for ordering:
 ```
 content/
 ├── index.md                # Landing page content
-├── 1.getting-started/      # Introduction + installation
+├── 1.getting-started/      # Introduction, installation and the WebGPU guide (WebGL → WebGPU mapping table)
 ├── 2.api/
 │   ├── 1.pmndrs/           # 30 pmndrs effect pages
-│   └── 2.three/            # 7 three family effect pages
+│   ├── 2.three/            # 7 three family effect pages
+│   └── 3.webgpu/           # WebGPU family: EffectComposer, defineEffect and the built-in effect pages
 └── 3.advanced/             # Advanced guide
 ```
 

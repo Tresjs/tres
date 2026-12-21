@@ -53,6 +53,26 @@ export const webgpuRoutes = [
     component: () => import('@/pages/cientos/webgpu/MeshDiscardMaterialDemo.vue'),
   },
   {
+    path: '/cientos/webgpu/mesh-portal-material',
+    name: 'MeshPortalMaterial (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/MeshPortalMaterialDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/contact-shadows',
+    name: 'ContactShadows (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/ContactShadowsDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/mesh-transmission-material',
+    name: 'MeshTransmissionMaterial (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/MeshTransmissionMaterialDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/mesh-reflection-material',
+    name: 'MeshReflectionMaterial (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/MeshReflectionMaterialDemo.vue'),
+  },
+  {
     path: '/cientos/webgpu/mesh-wobble-material',
     name: 'MeshWobbleMaterial (WebGPU, TSL port)',
     component: () => import('@/pages/cientos/webgpu/MeshWobbleMaterialDemo.vue'),
@@ -99,8 +119,23 @@ export const webgpuRoutes = [
   },
   {
     path: '/cientos/webgpu/accumulative-shadows',
-    name: 'AccumulativeShadows (WebGPU, not exported yet)',
+    name: 'AccumulativeShadows (WebGPU, TSL port)',
     component: () => import('@/pages/cientos/webgpu/AccumulativeShadowsDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/bake-shadows',
+    name: 'BakeShadows (WebGPU)',
+    component: () => import('@/pages/cientos/webgpu/BakeShadowsDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/soft-shadows',
+    name: 'SoftShadows (WebGPU, TSL port)',
+    component: () => import('@/pages/cientos/webgpu/SoftShadowsDemo.vue'),
+  },
+  {
+    path: '/cientos/webgpu/stage',
+    name: 'Stage (WebGPU, TSL shadows)',
+    component: () => import('@/pages/cientos/webgpu/StageDemo.vue'),
   },
   {
     path: '/cientos/webgpu/cube-camera',

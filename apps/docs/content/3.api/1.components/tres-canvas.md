@@ -147,10 +147,12 @@ For detailed technical information about prop reactivity, see [GitHub Issue #982
   - `PCFShadowMap` - Percentage-Closer Filtering shadows (good quality/performance balance). Soft on WebGPU since r186.
   - `PCFSoftShadowMap` - Deprecated. three falls back to `PCFShadowMap` and logs a warning on WebGL, and on WebGPU since r186.
   - `VSMShadowMap` - Variance Shadow Maps (advanced technique)
+
+  A component can hold another type for a time with [`overrideShadowMapType`](/api/composables/use-tres-context#shadow-map-type-override). The prop applies again when the last override is released.
   ::::
 
   ::::field{name="stencil" type="boolean"}
-  **🔒 WebGL Context Option** - Whether the drawing buffer has a stencil buffer of at least 8 bits. Used for advanced rendering techniques.
+  **🔒 WebGL Context Option** - Default: `false` (three r163 and later, `true` before r163) - Whether the drawing buffer has a stencil buffer of at least 8 bits. Set it to `true` when materials use stencil properties (`stencilWrite`, `stencilFunc`, `stencilRef`), for example for masks or portals. Without a stencil buffer, stencil tests always pass. This prop has no effect when you set the `renderer` prop: pass `stencil: true` to your renderer's constructor instead.
   ::::
 
   ::::field{name="toneMapping" type="ToneMapping"}

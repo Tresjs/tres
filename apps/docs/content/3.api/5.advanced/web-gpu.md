@@ -107,6 +107,10 @@ const { renderer } = useTres()
 console.log(renderer.backend) // WebGPURenderer-only API, no cast
 ```
 
+### TSL composables
+
+To bind uniforms to refs, share TSL nodes between components or add post-processing, use `useUniforms`, `useNodes`, `useLocalNodes` and `useRenderPipeline` from `@tresjs/core/webgpu`. See [TSL composables](/api/advanced/tsl-composables).
+
 ### Standard materials and GLSL
 
 - Standard materials still work. `WebGPURenderer` converts `<TresMeshStandardMaterial>`, `<TresMeshBasicMaterial>`, `<TresMeshPhysicalMaterial>` and the other built-in materials to their node versions.
@@ -159,7 +163,7 @@ const createRenderer = (ctx: TresRendererSetupContext) => new WebGPURenderer({
 
 ### Cientos
 
-Import cientos from `@tresjs/cientos/webgpu` (since cientos v5.10, needs `three` r171 or newer). It has the same names and props as `@tresjs/cientos`, but it exports only the components that work under `WebGPURenderer`. Components built on GLSL shaders, such as `ContactShadows`, `MeshReflectionMaterial` and `MeshTransmissionMaterial`, are not exported yet, so importing one fails at build time and names it. See the [cientos WebGPU guide](https://cientos.tresjs.org/getting-started/webgpu) for the full list.
+Import cientos from `@tresjs/cientos/webgpu` (since cientos v5.10, needs `three` r171 or newer). It has the same names and props as `@tresjs/cientos`, but it exports only the components that work under `WebGPURenderer`. Components built on GLSL shaders, such as `CustomShaderMaterial` and `Sky`, are not exported yet, so importing one fails at build time and names it. See the [cientos WebGPU guide](https://cientos.tresjs.org/getting-started/webgpu) for the full list.
 
 ### Nuxt
 
@@ -175,7 +179,7 @@ export default defineNuxtConfig({
 ```
 
 - `<TresCanvas>` uses `WebGPURenderer`, and the auto-imported `useTres()` has the `WebGPURenderer` type.
-- Cientos components come from `@tresjs/cientos/webgpu`. A component that has no WebGPU version yet (for example `<ContactShadows>`) still resolves, but it throws an error that names it when it mounts.
+- Cientos components come from `@tresjs/cientos/webgpu`. A component that has no WebGPU version yet (for example `<Sky>`) still resolves, but it throws an error that names it when it mounts.
 - `@tresjs/post-processing` is not auto-imported, because its effects work only with `WebGLRenderer`. The module shows a warning.
 - Packages that do not use the renderer, such as `@tresjs/leches`, are auto-imported as usual.
 

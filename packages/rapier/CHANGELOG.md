@@ -1,3 +1,37 @@
+## 1.6.0 (2026-12-18)
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.13.0
+
+## 1.5.0 (2026-11-23)
+
+### 🚀 Features
+
+- **rapier:** centre automatic colliders on the mesh bounds ([#1570](https://github.com/Tresjs/tres/pull/1570))
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
+## 1.4.0 (2026-11-17)
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.12.0
+
+## 1.3.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.11.0
+
+## 1.2.1 (2026-10-28)
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.10.1
+
 ## 1.2.0 (2026-10-22)
 
 ### 🧱 Updated Dependencies

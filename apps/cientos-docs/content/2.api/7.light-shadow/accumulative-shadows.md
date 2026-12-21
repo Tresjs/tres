@@ -59,3 +59,12 @@ import { TresCanvas } from '@tresjs/core'
 You can bring your own lights to `<AccumulatedShadows />`, but it's designed to be used with `<RandomizedLights />`.
 
 By default, there's a [`<RandomizedLights />`](/api/light-shadow/randomized-lights) instance provided in `<AccumulatedShadows />`'s `<slot />`. You can replace it with your own [`<RandomizedLights />`](/api/light-shadow/randomized-lights) or an alternative by passing it as a child component.
+
+## WebGPU
+
+Import `AccumulativeShadows` from `@tresjs/cientos/webgpu` on a `TresCanvas` from `@tresjs/core/webgpu`. That version renders into a generic `RenderTarget`, uses TSL node materials and has the same props. `RandomizedLights` comes from the same entry. See [WebGPU](/getting-started/webgpu).
+
+Two things are different from `WebGLRenderer`:
+
+- `WebGPURenderer` tone-maps the whole frame, so `toneMapped: false` has no effect. To show the shadows without tone mapping, set `tone-mapping` to `NoToneMapping` on the `TresCanvas`.
+- `WebGPURenderer` blends the shadow plane in linear color space. Thus the soft edges, and shadows with a low `opacity`, look a little lighter.

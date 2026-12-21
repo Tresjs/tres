@@ -6,7 +6,7 @@ import Precipitation from './Precipitation/index.vue'
 import Sky from './Sky.vue'
 import Smoke from './Smoke.vue'
 import Sparkles from './Sparkles/index.vue'
-import Stage from './Stage.vue'
+import Stage from './Stage/index.vue'
 import Stars from './Stars/index.vue'
 
 export * from './useEnvironment'

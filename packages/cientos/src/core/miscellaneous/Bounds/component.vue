@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, toRaw, watch, watchEffect } from 'vue'
 import type { BoundsControlsProto, OnLookAtCallbackArg } from './Bounds'
 import { Bounds } from './Bounds'
 import { useLoop, useTres } from '@tresjs/core'
@@ -70,8 +70,9 @@ useLoop().onBeforeRender(({ delta }) => {
   }
 })
 
+// `toRaw`: through the reactive proxy, two `Bounds` trigger each other without end when they add their listener.
 watchEffect(() => {
-  if (controls.value) { bounds.controls = controls.value as unknown as BoundsControlsProto }
+  if (controls.value) { bounds.controls = toRaw(controls.value) as unknown as BoundsControlsProto }
 })
 
 const shallowCam = computed(() => camera.value?.uuid)

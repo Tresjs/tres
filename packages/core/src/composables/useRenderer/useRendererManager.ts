@@ -1,4 +1,4 @@
-import type { ColorRepresentation, ColorSpace, Object3D, ShadowMapType, ToneMapping, WebGLRenderer } from 'three'
+import type { ColorRepresentation, ColorSpace, LightShadow, Object3D, ShadowMapType, ToneMapping, WebGLRenderer } from 'three'
 
 import type { TresContext } from '../useTresContextProvider'
 
@@ -6,8 +6,8 @@ import {
   createEventHook,
   useTimeout,
 } from '@vueuse/core'
-import { Material, Mesh, PCFShadowMap, PCFSoftShadowMap } from 'three'
-import { computed, nextTick, onUnmounted, ref, toValue, watch, watchEffect } from 'vue'
+import { Material, Mesh, NoColorSpace, PCFShadowMap, PCFSoftShadowMap } from 'three'
+import { computed, nextTick, onUnmounted, ref, shallowRef, toValue, watch, watchEffect } from 'vue'
 import type { MaybeRef, MaybeRefOrGetter, Reactive, ShallowRef } from 'vue'
 import type { Renderer } from 'three/webgpu'
 
@@ -18,7 +18,7 @@ import { logWarning } from '../../utils/logger'
 import type { SizesType } from '../useSizes'
 import type { UseCameraReturn } from '../useCamera'
 import type { TresScene } from '../../types'
-import { isFunction, isWebGPURenderer } from '../../utils/is'
+import { isFunction, isWebGLRenderer, isWebGPURenderer } from '../../utils/is'
 import { useCreateRafLoop } from '../useCreateRafLoop'
 import { TresRendererError } from '../../utils/error'
 import { revision } from '../../core/revision'
@@ -45,10 +45,11 @@ export interface RendererOptions {
    */
   antialias?: boolean
   /**
-   * Enables stencil buffer with 8 bits.
-   * Required for stencil-based operations like shadow volumes or post-processing effects.
+   * Enables a stencil buffer of at least 8 bits.
+   * Set it to `true` when materials use stencil properties (`stencilWrite`, `stencilFunc`, `stencilRef`), for example for masks or portals.
+   * Ignored when `renderer` is set: pass `stencil` to that renderer's constructor instead.
    * @readonly
-   * @default true
+   * @default false (three r163 and later, `true` before r163)
    */
   stencil?: boolean
 
@@ -342,22 +343,31 @@ export function useBaseRendererManager(
     }
   }
 
-  const replaceRenderFunction = (fn: RenderFunction) => {
-    if (fn.length === 0) {
-      renderFunction = () => {
-        const result = (fn as () => unknown)()
-        if (result && typeof (result as Promise<unknown>).then === 'function') {
-          (result as Promise<unknown>).then(notifyFrameRendered, notifyFrameRendered)
-        }
-        else {
-          notifyFrameRendered()
-        }
+  const withAutoNotify = (fn: RenderFunction): RenderFunction => {
+    return () => {
+      const result = (fn as () => unknown)()
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        (result as Promise<unknown>).then(notifyFrameRendered, notifyFrameRendered)
       }
-
-      return
+      else {
+        notifyFrameRendered()
+      }
     }
+  }
 
-    renderFunction = fn
+  /**
+   * Replaces the render function. Returns a function that puts the previous one back,
+   * unless another call replaced it again in the meantime.
+   */
+  const replaceRenderFunction = (fn: RenderFunction) => {
+    const previous = renderFunction
+    const current = fn.length === 0 ? withAutoNotify(fn) : fn
+    renderFunction = current
+    return () => {
+      if (renderFunction === current) {
+        renderFunction = previous
+      }
+    }
   }
 
   const loop = useCreateRafLoop(() => {
@@ -453,25 +463,24 @@ export function useBaseRendererManager(
   watchEffect(() => {
     if (!isInitialized.value) { return }
     const value = options.toneMapping
-    if (value) {
-      renderer.toneMapping = value
-    }
+    if (value == null) { return }
+    renderer.toneMapping = value
   })
 
   watchEffect(() => {
     if (!isInitialized.value) { return }
     const value = options.toneMappingExposure
-    if (value) {
-      renderer.toneMappingExposure = value
-    }
+    if (value == null) { return }
+    renderer.toneMappingExposure = value
   })
 
   watchEffect(() => {
     if (!isInitialized.value) { return }
     const value = options.outputColorSpace
-    if (value) {
-      renderer.outputColorSpace = value
-    }
+    if (value == null) { return }
+    // `NoColorSpace` is `''`, and the WebGLRenderer setter throws on it (no `ColorManagement.spaces['']` entry).
+    if (value === NoColorSpace && !isWebGPURenderer(renderer)) { return }
+    renderer.outputColorSpace = value
   })
 
   watchEffect(() => {
@@ -482,14 +491,59 @@ export function useBaseRendererManager(
     forceMaterialUpdate()
   })
 
-  watchEffect(() => {
-    if (!isInitialized.value) { return }
-    // `PCFSoftShadowMap` is deprecated on WebGL, and WebGPU removed it in r186 (three warns and
-    // falls back to `PCFShadowMap`, which is soft there now). Keep the soft default only where it works.
-    const fallback = isWebGPURenderer(renderer) && revision < WEBGPU_PCF_SOFT_REMOVED_REVISION ? PCFSoftShadowMap : PCFShadowMap
-    renderer.shadowMap.type = options.shadowMapType ?? fallback
-    forceMaterialUpdate()
+  // `PCFSoftShadowMap` is deprecated on WebGL, and WebGPU removed it in r186 (three warns and
+  // falls back to `PCFShadowMap`, which is soft there now). Keep the soft default only where it works.
+  const defaultShadowMapType = isWebGPURenderer(renderer) && revision < WEBGPU_PCF_SOFT_REMOVED_REVISION ? PCFSoftShadowMap : PCFShadowMap
+
+  // One entry per holder, so two holders of the same type release independently.
+  const shadowMapTypeOverrides = shallowRef<{ type: ShadowMapType }[]>([])
+
+  /**
+   * Sets `renderer.shadowMap.type` until the returned function is called, over the `shadowMapType` option.
+   * The newest active override wins. When the last one is released, the `shadowMapType` option applies again.
+   */
+  const overrideShadowMapType = (type: ShadowMapType) => {
+    const entry = { type }
+    shadowMapTypeOverrides.value = [...shadowMapTypeOverrides.value, entry]
+    let released = false
+    return () => {
+      if (released) { return }
+      released = true
+      shadowMapTypeOverrides.value = shadowMapTypeOverrides.value.filter(item => item !== entry)
+    }
+  }
+
+  const shadowMapType = computed(() => {
+    const overrides = shadowMapTypeOverrides.value
+    return overrides[overrides.length - 1]?.type ?? options.shadowMapType ?? defaultShadowMapType
   })
+
+  // three reallocates a shadow target only in the frame of a type change, which frozen or hidden lights miss.
+  // A null map makes three build a target of the current type when the light next renders.
+  const rebuildShadowTargets = (webglRenderer: WebGLRenderer) => {
+    webglRenderer.shadowMap.needsUpdate = true
+    scene.value.traverse((object) => {
+      const shadow = (object as { shadow?: LightShadow }).shadow
+      if (!shadow?.map) { return }
+      shadow.map.depthTexture?.dispose()
+      shadow.map.dispose()
+      shadow.map = null
+      shadow.needsUpdate = true
+    })
+  }
+
+  watch([shadowMapType, isInitialized], ([type, initialized]) => {
+    if (!initialized) { return }
+    const changed = renderer.shadowMap.type !== type
+    renderer.shadowMap.type = type
+    if (changed && isWebGLRenderer(renderer)) {
+      rebuildShadowTargets(renderer)
+    }
+    forceMaterialUpdate()
+    if (changed) {
+      invalidate()
+    }
+  }, { immediate: true })
 
   onUnmounted(() => {
     renderer.dispose()
@@ -509,6 +563,7 @@ export function useBaseRendererManager(
     canBeInvalidated,
     mode: toValue(options.renderMode),
     replaceRenderFunction,
+    overrideShadowMapType,
     isInitialized,
     error,
   }

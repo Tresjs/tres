@@ -7,7 +7,7 @@ import { computed, defineComponent, h, nextTick, reactive, ref, shallowRef } fro
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupMocks } from '../../utils/test/mocking'
 import { useCameraManager } from '../useCamera'
-import { useRendererManager } from './useRendererManager'
+import { useBaseRendererManager } from './useRendererManager'
 
 const createRendererDouble = () => ({
   domElement: { width: 800, height: 600 },
@@ -45,7 +45,7 @@ const createHarness = (renderMode: RenderMode) => {
     renderer: () => renderer as never,
   })
 
-  const manager = useRendererManager({
+  const manager = useBaseRendererManager({
     scene,
     canvas,
     options,
