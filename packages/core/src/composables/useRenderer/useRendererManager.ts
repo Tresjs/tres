@@ -34,7 +34,7 @@ const WEBGPU_PCF_SOFT_REMOVED_REVISION = 186
  * If set to 'always', the scene will be rendered every frame
  */
 export type RenderMode = 'always' | 'on-demand' | 'manual'
-export type RenderFunction = (notifySuccess: () => void) => void
+export type RenderFunction = (notifySuccess: () => void) => void | Promise<unknown>
 
 export type TresRenderer = WebGLRenderer | Renderer
 
@@ -344,15 +344,32 @@ export function useBaseRendererManager(
   }
 
   const withAutoNotify = (fn: RenderFunction): RenderFunction => {
-    return () => {
-      const result = (fn as () => unknown)()
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        (result as Promise<unknown>).then(notifyFrameRendered, notifyFrameRendered)
+    let inFlight = false
+    const wrapped: RenderFunction = (notifySuccess) => {
+      if (inFlight) { return }
+
+      // Default and rest parameters also give fn.length === 0.
+      let notified = false
+      const notifyOnce = () => {
+        if (notified || renderFunction !== wrapped) { return }
+        notified = true
+        notifySuccess()
+      }
+
+      const result = fn(notifyOnce)
+      if (result && typeof result.then === 'function') {
+        inFlight = true
+        const settle = () => {
+          inFlight = false
+          notifyOnce()
+        }
+        result.then(settle, settle)
       }
       else {
-        notifyFrameRendered()
+        notifyOnce()
       }
     }
+    return wrapped
   }
 
   /**

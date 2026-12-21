@@ -1,29 +1,13 @@
-import type { RendererOptions, RenderMode } from './useRendererManager'
-import type { TresCamera } from '../../types'
-import type { ShallowRef } from 'vue'
+import type { RendererOptions, RenderMode, TresRenderer } from './useRendererManager'
+import type { TresScene } from '../../types'
 import { mount } from '@vue/test-utils'
-import { Scene } from 'three'
+import { PerspectiveCamera, Scene } from 'three'
 import { computed, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupMocks } from '../../utils/test/mocking'
+import { createStubRenderer } from '../../utils/test/tresContext'
 import { useCameraManager } from '../useCamera'
 import { useBaseRendererManager } from './useRendererManager'
-
-const createRendererDouble = () => ({
-  domElement: { width: 800, height: 600 },
-  render: vi.fn(),
-  setSize: vi.fn(),
-  setPixelRatio: vi.fn(),
-  getPixelRatio: vi.fn(() => 1),
-  setClearColor: vi.fn(),
-  setClearAlpha: vi.fn(),
-  dispose: vi.fn(),
-  forceContextLoss: vi.fn(),
-  shadowMap: { enabled: false, type: 0 },
-  toneMapping: 0,
-  toneMappingExposure: 1,
-  outputColorSpace: '',
-})
 
 const cleanups: Array<() => void> = []
 
@@ -35,14 +19,14 @@ const createHarness = (renderMode: RenderMode) => {
     aspectRatio: computed(() => 800 / 600),
   }
   const camera = useCameraManager({ sizes })
-  camera.registerCamera({ isCamera: true, uuid: 'camera-double' } as unknown as TresCamera)
+  camera.registerCamera(new PerspectiveCamera())
 
-  const scene = shallowRef(new Scene()) as ShallowRef<never>
+  const scene = shallowRef(new Scene() as TresScene)
   const canvas = ref(document.createElement('canvas'))
-  const renderer = createRendererDouble()
+  const renderer = createStubRenderer({ isRenderer: false })
   const options = reactive<RendererOptions>({
     renderMode,
-    renderer: () => renderer as never,
+    renderer: () => renderer as unknown as TresRenderer,
   })
 
   const manager = useBaseRendererManager({
@@ -166,6 +150,89 @@ describe('useRendererManager render-mode lifecycle', () => {
     vi.advanceTimersToNextFrame()
     vi.advanceTimersToNextFrame()
     expect(customRender).toHaveBeenCalledTimes(3)
+  })
+
+  it('waits for a custom render promise before rendering again', async () => {
+    const { manager } = await mountHarness('on-demand')
+
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const customRender = vi.fn(() => promise)
+    const onRender = vi.fn()
+    manager.onRender(onRender)
+    manager.replaceRenderFunction(customRender)
+
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    expect(customRender).toHaveBeenCalledTimes(1)
+    expect(onRender).not.toHaveBeenCalled()
+
+    resolve()
+    await promise
+    expect(onRender).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersToNextFrame()
+    expect(customRender).toHaveBeenCalledTimes(1)
+    manager.invalidate()
+    vi.advanceTimersToNextFrame()
+    expect(customRender).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves the pending frame for the restored render function', async () => {
+    const { manager, renderer } = await mountHarness('on-demand')
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const restore = manager.replaceRenderFunction(() => promise)
+
+    vi.advanceTimersToNextFrame()
+    restore()
+    resolve()
+    await promise
+    vi.advanceTimersToNextFrame()
+    expect(renderer.render).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows another render after a rejected promise', async () => {
+    const { manager } = await mountHarness('on-demand')
+    const customRender = vi.fn().mockRejectedValueOnce(new Error('render failed'))
+    manager.replaceRenderFunction(customRender)
+
+    vi.advanceTimersToNextFrame()
+    await Promise.resolve()
+    expect(manager.canBeInvalidated.value).toBe(true)
+    manager.invalidate()
+    vi.advanceTimersToNextFrame()
+    expect(customRender).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes notifySuccess to a default parameter and counts the frame once', async () => {
+    const { manager } = await mountHarness('on-demand')
+
+    const customRender = vi.fn((notifySuccess: () => void = () => {}) => {
+      notifySuccess()
+    })
+    const onRender = vi.fn()
+    manager.onRender(onRender)
+    manager.replaceRenderFunction(customRender)
+
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    expect(customRender).toHaveBeenCalledTimes(1)
+    expect(customRender).toHaveBeenCalledWith(expect.any(Function))
+    expect(onRender).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a rest parameter notification and promise settlement only once', async () => {
+    const { manager } = await mountHarness('on-demand')
+    const onRender = vi.fn()
+    manager.onRender(onRender)
+    manager.replaceRenderFunction((...[notifySuccess]) => {
+      notifySuccess()
+      return Promise.resolve()
+    })
+
+    vi.advanceTimersToNextFrame()
+    await Promise.resolve()
+    expect(onRender).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the explicit notifySuccess contract for render functions that declare it', async () => {
