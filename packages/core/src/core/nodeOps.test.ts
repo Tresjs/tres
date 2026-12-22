@@ -756,6 +756,49 @@ describe('nodeOps', () => {
       expect(object.onBeforeShadow).toBe(onBeforeShadow)
     })
 
+    it('replaces pointer handlers and removes them when the node is removed', () => {
+      // Regression test for #1574.
+      const node = nodeOps.createElement('TresMesh', undefined, undefined, {})!
+      const firstHandler = vi.fn()
+      const secondHandler = vi.fn()
+
+      nodeOps.patchProp(node, 'onClick', null, firstHandler)
+      nodeOps.patchProp(node, 'onClick', firstHandler, secondHandler)
+
+      node.dispatchEvent({ type: 'click' })
+      expect(firstHandler).not.toHaveBeenCalled()
+      expect(secondHandler).toHaveBeenCalledTimes(1)
+
+      nodeOps.remove(node)
+      node.dispatchEvent({ type: 'click' })
+      expect(secondHandler).toHaveBeenCalledTimes(1)
+    })
+
+    it('removes pointer handlers from a shared primitive object on unmount', () => {
+      // Regression test for #1574.
+      const sharedObject = new Mesh()
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: sharedObject })!
+      const handler = vi.fn()
+
+      nodeOps.patchProp(primitive, 'onClick', null, handler)
+      nodeOps.remove(primitive)
+
+      sharedObject.dispatchEvent({ type: 'click' })
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('preserves pointer handlers when attach temporarily removes a node', () => {
+      // Regression test for #1574.
+      const node = nodeOps.createElement('TresMesh', undefined, undefined, {})!
+      const handler = vi.fn()
+
+      nodeOps.patchProp(node, 'onClick', null, handler)
+      nodeOps.patchProp(node, 'attach', undefined, 'material')
+      node.dispatchEvent({ type: 'click' })
+
+      expect(handler).toHaveBeenCalledTimes(1)
+    })
+
     it('calls object methods', () => {
       const camera = nodeOps.createElement('TresPerspectiveCamera', undefined, undefined, {})
       const spy = vi.spyOn(camera, 'lookAt')
