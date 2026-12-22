@@ -236,9 +236,9 @@ export interface CameraControlsProps {
   dragToOffset?: boolean
 
   /**
-   * The same as `.screenSpacePanning` in three.js's OrbitControls.
+   * @deprecated Removed in camera-controls v3 and has no effect.
+   * Use `mouseButtons.left = BaseCameraControls.ACTION.SCREEN_PAN` instead.
    *
-   * @default false
    * @type {boolean}
    * @memberof CameraControlsProps
    */
@@ -332,7 +332,6 @@ const props = withDefaults(defineProps<CameraControlsProps>(), {
   truckSpeed: 2.0,
   dollyToCursor: false,
   dragToOffset: false,
-  verticalDragToForward: false,
   boundaryFriction: 0.0,
   restThreshold: 0.01,
   colliderMeshes: () => [],
@@ -368,7 +367,6 @@ const {
   truckSpeed,
   dollyToCursor,
   dragToOffset,
-  verticalDragToForward,
   boundaryFriction,
   restThreshold,
   colliderMeshes,
@@ -505,7 +503,6 @@ export { default as BaseCameraControls } from 'camera-controls'
     :truck-speed="truckSpeed"
     :dolly-to-cursor="dollyToCursor"
     :drag-to-offset="dragToOffset"
-    :vertical-drag-to-forward="verticalDragToForward"
     :boundary-friction="boundaryFriction"
     :rest-threshold="restThreshold"
     :collider-meshes="colliderMeshes"
