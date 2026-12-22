@@ -20,10 +20,9 @@ class EnvironmentScene extends Object3D {
         object.geometry.dispose()
         object.material.dispose()
         if (object.material.map) { object.material.map.dispose() }
-        this.virtualScene.remove(object)
       }
     })
-    this.virtualScene = null as unknown as Scene
+    this.virtualScene.clear()
   }
 }
 

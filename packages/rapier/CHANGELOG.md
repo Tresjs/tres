@@ -1,3 +1,9 @@
+## 1.6.0 (2026-12-18)
+
+### 🧱 Updated Dependencies
+
+- Updated @tresjs/core to 5.13.0
+
 ## 1.5.0 (2026-11-23)
 
 ### 🚀 Features

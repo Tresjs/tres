@@ -1,3 +1,13 @@
+## 5.13.0 (2026-12-18)
+
+### 🚀 Features
+
+- **core:** add overrideShadowMapType to the renderer context ([#1590](https://github.com/Tresjs/tres/pull/1590))
+
+### ❤️ Thank You
+
+- Alvaro Saburido @alvarosabu
+
 ## 5.12.0 (2026-11-17)
 
 ### 🚀 Features

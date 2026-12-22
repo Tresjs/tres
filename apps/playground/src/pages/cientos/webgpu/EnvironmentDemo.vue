@@ -2,26 +2,20 @@
 import { TresCanvas } from '@tresjs/core/webgpu'
 import { Environment, Lightformer, OrbitControls, Sphere } from '@tresjs/cientos/webgpu'
 import { TresLeches, useControls } from '@tresjs/leches'
-import { watch } from 'vue'
 import { useBackendControl } from '@/composables/useBackendControl'
-import { reloadWithQuery, useRendererSwitch } from '@/composables/useRendererSwitch'
+import { useRendererSwitch } from '@/composables/useRendererSwitch'
 
 const uuid = 'webgpu-environment'
 const onReady = useBackendControl(uuid)
 const rendererFactory = useRendererSwitch(uuid)
 
-const initialMode = new URLSearchParams(location.search).get('mode') === 'preset' ? 'preset' : 'lightformers'
-
-const { mode, preset, background, blur } = useControls({
-  mode: { value: initialMode, options: ['lightformers', 'preset'] },
+const { mounted, mode, preset, background, blur } = useControls({
+  mounted: true,
+  mode: { value: 'lightformers', options: ['lightformers', 'preset'] },
   preset: { value: 'sunset', options: ['sunset', 'studio', 'city', 'forest', 'hangar'] },
   background: true,
   blur: { value: 0, min: 0, max: 1, step: 0.01 },
 }, { uuid })
-
-// `mode` reloads the page instead of remounting: unmounting <Environment> with Lightformer
-// children throws in EnvironmentScene.dispose() (it removes meshes while traversing).
-watch(mode, value => reloadWithQuery('mode', value))
 
 // Two code paths: a preset loads an HDR texture, and children render into a WebGLCubeRenderTarget.
 // Lightformers are not drawn in the main scene. They show only in reflections and in the background.
@@ -30,6 +24,7 @@ const checks = [
   '`lightformers`: the result matches `renderer: webgl` (same shapes, same orientation)',
   '`preset`: the HDR shows as background and reflects on the spheres',
   '`blur` blurs the background',
+  '`mounted` off shows the dark blue of the scene background, and the spheres turn black. On again brings the environment back',
   'No errors in the console',
 ]
 </script>
@@ -48,11 +43,11 @@ const checks = [
     <TresPerspectiveCamera :position="[0, 0.5, 7]" />
     <OrbitControls />
 
-    <Suspense v-if="initialMode === 'preset'">
-      <Environment :preset="preset" :background="background" :blur="blur" />
-    </Suspense>
-    <Suspense v-else>
-      <Environment :background="background" :blur="blur">
+    <TresColor attach="background" :args="['#1b2a49']" />
+
+    <Suspense>
+      <Environment v-if="mounted && mode === 'preset'" :preset="preset" :background="background" :blur="blur" />
+      <Environment v-else-if="mounted" :background="background" :blur="blur">
         <!-- Behind the spheres and small enough to read as shapes in the background. -->
         <Lightformer :intensity="2" color="red" form="ring" :position="[0, 1.5, -8]" :scale="[3, 3, 1]" />
         <Lightformer :intensity="4" :position="[-5, -0.5, -7]" :scale="[3, 0.4, 1]" />
