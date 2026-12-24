@@ -702,8 +702,371 @@ describe('nodeOps', () => {
 
       // Assert
       expect(light.shadow).toBeTruthy()
-      expect(light.shadow.mapSize[0]).toBe(2048)
-      expect(light.shadow.mapSize[1]).toBe(2048)
+      expect(light.shadow.mapSize).toBeInstanceOf(THREE.Vector2)
+      expect(light.shadow.mapSize.toArray()).toEqual([2048, 2048])
+    })
+
+    it('patches pierced math props in place', () => {
+      // Setup
+      const node = nodeOps.createElement('Mesh')!
+      const color = node.material.color
+
+      // Test
+      nodeOps.patchProp(node, 'material-color', null, 'red')
+
+      // Assert
+      expect(node.material.color).toBe(color)
+      expect(color.getHex()).toBe(0xFF0000)
+    })
+
+    describe('when a prop gets an empty string', () => {
+      it('turns it into `true`, as a bare attribute', () => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+
+        // Test
+        nodeOps.patchProp(node, 'material-wireframe', null, '')
+
+        // Assert
+        expect(node.material.wireframe).toBe(true)
+      })
+
+      it.each([
+        ['direct', 'name'],
+        ['pierced', 'material-name'],
+      ])('keeps it for a string field, through a %s prop', (_, prop) => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(node, prop, null, 'label')
+
+        // Test
+        nodeOps.patchProp(node, prop, 'label', '')
+
+        // Assert
+        expect(prop === 'name' ? node.name : node.material.name).toBe('')
+      })
+    })
+
+    describe('when a pierced prop gets an object', () => {
+      it('shares it when the field is writable', () => {
+        // Setup
+        const material = nodeOps.createElement('ShaderMaterial')!
+        const initial = new THREE.Vector2()
+        const mouse = new THREE.Vector2()
+        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: initial } })
+
+        // Test
+        nodeOps.patchProp(material, 'uniforms-uMouse-value', null, mouse)
+        mouse.set(4, 5)
+
+        // Assert
+        expect(material.uniforms.uMouse.value).toBe(mouse)
+        expect(initial.toArray()).toEqual([0, 0])
+      })
+
+      it('copies it into a read-only field', () => {
+        // Setup
+        const light = nodeOps.createElement('DirectionalLight')!
+        const position = light.shadow.camera.position
+
+        // Test
+        nodeOps.patchProp(light, 'shadow-camera-position', null, new THREE.Vector3(1, 2, 3))
+
+        // Assert
+        expect(light.shadow.camera.position).toBe(position)
+        expect(position.toArray()).toEqual([1, 2, 3])
+      })
+
+      it('assigns `null` on removal when the field has no class default, leaving the user\'s object as is', () => {
+        // Setup
+        const material = nodeOps.createElement('ShaderMaterial')!
+        const mouse = new THREE.Vector2(1, 1)
+        nodeOps.patchProp(material, 'uniforms', null, { uMouse: { value: new THREE.Vector2() } })
+        nodeOps.patchProp(material, 'uniforms-uMouse-value', null, mouse)
+
+        // Test
+        nodeOps.patchProp(material, 'uniforms-uMouse-value', mouse, null)
+
+        // Assert
+        expect(material.uniforms.uMouse.value).toBeNull()
+        expect(mouse.toArray()).toEqual([1, 1])
+      })
+    })
+
+    describe('when a field holds a typed array', () => {
+      it.each([
+        ['of the same length', [1, 2, 3]],
+        ['of another length', [1, 5, 3, 4]],
+      ])('assigns an array %s to it', (_, weights) => {
+        // Setup
+        const material = nodeOps.createElement('ShaderMaterial')!
+        nodeOps.patchProp(material, 'uniforms', null, { uWeights: { value: new Float32Array(3) } })
+
+        // Test
+        nodeOps.patchProp(material, 'uniforms-uWeights-value', null, weights)
+
+        // Assert
+        expect(material.uniforms.uWeights.value).toEqual(weights)
+      })
+    })
+
+    it('writes into a field of a sealed object', () => {
+      // Setup
+      const material = nodeOps.createElement('ShaderMaterial')!
+      nodeOps.patchProp(material, 'uniforms', null, { uMouse: Object.seal({ value: new THREE.Vector2() }) })
+
+      // Test
+      nodeOps.patchProp(material, 'uniforms-uMouse-value', null, [1, 2])
+
+      // Assert
+      expect(material.uniforms.uMouse.value.toArray()).toEqual([1, 2])
+    })
+
+    it('calls pierced methods on the object they belong to', () => {
+      // Setup
+      const node = nodeOps.createElement('Mesh')!
+
+      // Test
+      nodeOps.patchProp(node, 'position-set', null, [1, 2, 3])
+
+      // Assert
+      expect(node.position.toArray()).toEqual([1, 2, 3])
+    })
+
+    it('never calls a method with a nullish value', () => {
+      // Setup
+      const node = nodeOps.createElement('Mesh')!
+      nodeOps.patchProp(node, 'position-set', null, [1, 2, 3])
+
+      // Test
+      nodeOps.patchProp(node, 'position-set', [1, 2, 3], null)
+
+      // Assert
+      expect(node.position.toArray()).toEqual([1, 2, 3])
+      expect(() => nodeOps.patchProp(node, 'look-at', null, undefined)).not.toThrow()
+    })
+
+    it('requests a frame after calling a method', async () => {
+      // Setup
+      const invalidate = vi.fn()
+      const context = { ...mockTresContext(), renderer: { canBeInvalidated: { value: true }, invalidate } } as unknown as TresContext
+      const nodeOps = getNodeOps({ context })
+      const node = nodeOps.createElement('Mesh')!
+
+      // Test
+      nodeOps.patchProp(node, 'position-set', null, [1, 2, 3])
+      nodeOps.patchProp(node, 'look-at', null, [0, 0, 0])
+      await Promise.resolve()
+
+      // Assert
+      expect(invalidate).toHaveBeenCalledTimes(2)
+    })
+
+    it('replaces `on*` callbacks instead of calling the previous one', () => {
+      // Setup
+      const material = nodeOps.createElement('MeshStandardMaterial')!
+      const mesh = nodeOps.createElement('Mesh')!
+      const [first, second, third, fourth] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
+      nodeOps.patchProp(material, 'onBeforeCompile', null, first)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', null, third)
+
+      // Test
+      nodeOps.patchProp(material, 'onBeforeCompile', first, second)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', third, fourth)
+
+      // Assert
+      expect(first).not.toHaveBeenCalled()
+      expect(third).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(second)
+      expect(mesh.material.onBeforeCompile).toBe(fourth)
+    })
+
+    it('restores the replaced callback when an `on*` prop is removed, without calling it', () => {
+      // Setup
+      const material = nodeOps.createElement('MeshStandardMaterial')!
+      const mesh = nodeOps.createElement('Mesh')!
+      const [first, second] = [vi.fn(), vi.fn()]
+      nodeOps.patchProp(material, 'onBeforeCompile', null, first)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', null, second)
+
+      // Test
+      nodeOps.patchProp(material, 'onBeforeCompile', first, null)
+      nodeOps.patchProp(mesh, 'material-onBeforeCompile', second, undefined)
+
+      // Assert
+      expect(first).not.toHaveBeenCalled()
+      expect(second).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile)
+      expect(mesh.material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile)
+    })
+
+    it('restores a subclass\'s own callback when an `on*` prop is removed', () => {
+      // Setup
+      class CustomMaterial extends THREE.MeshStandardMaterial {
+        onBeforeCompile() {}
+      }
+      const material = new CustomMaterial()
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: material })!
+      const callback = vi.fn()
+      nodeOps.patchProp(primitive, 'onBeforeCompile', null, callback)
+
+      // Test
+      nodeOps.patchProp(primitive, 'onBeforeCompile', callback, null)
+
+      // Assert
+      expect(callback).not.toHaveBeenCalled()
+      expect(material.onBeforeCompile).toBe(CustomMaterial.prototype.onBeforeCompile)
+    })
+
+    it('keeps a callback set on the instance when its `on*` prop starts or turns nullish', () => {
+      // Setup
+      class Mirror extends THREE.Mesh {
+        constructor() {
+          super()
+          this.onBeforeRender = () => {}
+        }
+      }
+      extend({ Mirror })
+      const mirror = nodeOps.createElement('Mirror')!
+      const own = mirror.onBeforeRender
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(mirror, 'onBeforeRender', null, undefined)
+      const afterMount = mirror.onBeforeRender
+      nodeOps.patchProp(mirror, 'onBeforeRender', undefined, callback)
+      nodeOps.patchProp(mirror, 'onBeforeRender', callback, false)
+
+      // Assert
+      expect(afterMount).toBe(own)
+      expect(callback).not.toHaveBeenCalled()
+      expect(mirror.onBeforeRender).toBe(own)
+    })
+
+    it('restores `on*` callbacks that default to `null`', () => {
+      // Setup
+      const texture = nodeOps.createElement('Texture')!
+      const callback = vi.fn()
+      nodeOps.patchProp(texture, 'onUpdate', null, callback)
+
+      // Test
+      nodeOps.patchProp(texture, 'onUpdate', callback, null)
+
+      // Assert
+      expect(callback).not.toHaveBeenCalled()
+      expect(texture.onUpdate).toBeNull()
+    })
+
+    it('keeps the new object\'s own callback when a primitive with a nullish `on*` prop swaps objects', () => {
+      // Setup
+      const first = new THREE.MeshStandardMaterial()
+      const second = new THREE.MeshStandardMaterial()
+      const own = () => {}
+      second.onBeforeCompile = own
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: first })!
+      nodeOps.patchProp(primitive, 'onBeforeCompile', null, undefined)
+
+      // Test
+      nodeOps.patchProp(primitive, 'object', first, second)
+
+      // Assert
+      expect(second.onBeforeCompile).toBe(own)
+    })
+
+    it('sets an `on*` prop that is not a callback, such as a boolean', () => {
+      // Setup
+      class Player extends THREE.Object3D {
+        onGround = false
+      }
+      extend({ Player })
+      const player = nodeOps.createElement('Player')!
+
+      // Test
+      nodeOps.patchProp(player, 'onGround', null, true)
+
+      // Assert
+      expect(player.onGround).toBe(true)
+    })
+
+    it('calls an `on*` method that registers a callback', () => {
+      // Setup
+      const attribute = nodeOps.createElement('BufferAttribute', undefined, undefined, { args: [new Float32Array(3), 3] })!
+      const onUpload = attribute.onUpload
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(attribute, 'onUpload', null, callback)
+
+      // Assert
+      expect(attribute.onUpload).toBe(onUpload)
+      expect(attribute.onUploadCallback).toBe(callback)
+      expect(callback).not.toHaveBeenCalled()
+    })
+
+    it('puts back what an `on*` method registered when its prop is removed', () => {
+      // Setup
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry())
+      const attribute = mesh.geometry.attributes.position
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: mesh })!
+      const callback = vi.fn()
+      nodeOps.patchProp(primitive, 'geometry-attributes-position-onUpload', null, callback)
+
+      // Test
+      nodeOps.patchProp(primitive, 'geometry-attributes-position-onUpload', callback, null)
+
+      // Assert
+      expect(Object.hasOwn(attribute, 'onUploadCallback')).toBe(false)
+      expect(() => attribute.onUploadCallback()).not.toThrow()
+      expect(callback).not.toHaveBeenCalled()
+    })
+
+    it('replaces three\'s own callbacks, even where a class implements one', () => {
+      // Setup
+      const batched = new THREE.BatchedMesh(1, 3, 3)
+      const own = batched.onBeforeRender
+      const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: batched })!
+      const callback = vi.fn()
+
+      // Test
+      nodeOps.patchProp(primitive, 'onBeforeRender', null, callback)
+      const bound = batched.onBeforeRender
+      nodeOps.patchProp(primitive, 'onBeforeRender', callback, null)
+
+      // Assert
+      expect(bound).toBe(callback)
+      expect(callback).not.toHaveBeenCalled()
+      expect(batched.onBeforeRender).toBe(own)
+    })
+
+    it('updates the projection matrix of a camera reached through pierced props', () => {
+      // Setup
+      const light = nodeOps.createElement('DirectionalLight')!
+      const camera = light.shadow.camera
+      camera.updateProjectionMatrix()
+      const halfWidthBefore = 1 / camera.projectionMatrix.elements[0]
+
+      // Test
+      nodeOps.patchProp(light, 'shadow-camera-left', null, -10)
+      nodeOps.patchProp(light, 'shadow-camera-right', null, 10)
+      nodeOps.patchProp(light, 'shadow-camera-far', null, 80)
+
+      // Assert
+      expect(halfWidthBefore).toBe(5)
+      expect(camera.left).toBe(-10)
+      expect(1 / camera.projectionMatrix.elements[0]).toBeCloseTo(10)
+      expect(-2 / camera.projectionMatrix.elements[10]).toBeCloseTo(80 - camera.near)
+    })
+
+    it('updates the projection matrix of a camera inside another camera', () => {
+      // Setup
+      const camera = new THREE.PerspectiveCamera(50, 1)
+      const arrayCamera = nodeOps.createElement('ArrayCamera', undefined, undefined, { args: [[camera]] })!
+
+      // Test
+      nodeOps.patchProp(arrayCamera, 'cameras-0-fov', null, 90)
+
+      // Assert
+      expect(camera.projectionMatrix.elements[5]).toBeCloseTo(1)
     })
 
     it('does not patch/traverse pierced props of existing dashed properties', async () => {
@@ -967,6 +1330,263 @@ describe('nodeOps', () => {
       nodeOps.patchProp(camera, 'position', undefined, 2)
       nodeOps.patchProp(camera, 'position', undefined, 3)
       expect(spy).toHaveBeenCalledTimes(3)
+    })
+
+    describe('when a prop is removed', () => {
+      it('resets read-only properties to their class default instead of throwing', () => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(node, 'position', null, [1, 2, 3])
+        nodeOps.patchProp(node, 'scale', null, [4, 5, 6])
+
+        // Test
+        const remove = () => {
+          nodeOps.patchProp(node, 'position', [1, 2, 3], null)
+          nodeOps.patchProp(node, 'scale', [4, 5, 6], undefined)
+        }
+
+        // Assert
+        expect(remove).not.toThrow()
+        expect(node.position.toArray()).toEqual([0, 0, 0])
+        expect(node.scale.toArray()).toEqual([1, 1, 1])
+      })
+
+      it('resets to the class default, such as a light\'s `(0, 1, 0)`', () => {
+        // Setup
+        const light = nodeOps.createElement('DirectionalLight')!
+        nodeOps.patchProp(light, 'position', null, [5, 5, 5])
+
+        // Test
+        nodeOps.patchProp(light, 'position', [5, 5, 5], null)
+
+        // Assert
+        expect(light.position.toArray()).toEqual([0, 1, 0])
+      })
+
+      it('keeps a primitive\'s last value, without building its class', () => {
+        // Setup
+        const constructed = vi.fn()
+        class UserGroup extends THREE.Group {
+          constructor() {
+            super()
+            constructed()
+          }
+        }
+        const group = new UserGroup()
+        constructed.mockClear()
+        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
+        nodeOps.patchProp(primitive, 'position', null, [0, 1, 0])
+
+        // Test
+        nodeOps.patchProp(primitive, 'position', [0, 1, 0], null)
+
+        // Assert
+        expect(constructed).not.toHaveBeenCalled()
+        expect(group.position.toArray()).toEqual([0, 1, 0])
+      })
+
+      it('resets writable math properties instead of assigning `null`', () => {
+        // Setup
+        const material = nodeOps.createElement('MeshStandardMaterial')!
+        nodeOps.patchProp(material, 'color', null, 'red')
+
+        // Test
+        nodeOps.patchProp(material, 'color', 'red', null)
+
+        // Assert
+        expect(material.color).toBeInstanceOf(THREE.Color)
+        expect(material.color.getHex()).toBe(0xFFFFFF)
+      })
+
+      it('resets pierced math properties on the object they belong to', () => {
+        // Setup
+        const light = nodeOps.createElement('DirectionalLight')!
+        const mesh = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(light, 'shadow-camera-position', null, [1, 2, 3])
+        nodeOps.patchProp(mesh, 'material-color', null, 'red')
+
+        // Test
+        const remove = () => {
+          nodeOps.patchProp(light, 'shadow-camera-position', [1, 2, 3], null)
+          nodeOps.patchProp(mesh, 'material-color', 'red', undefined)
+        }
+
+        // Assert
+        expect(remove).not.toThrow()
+        expect(light.shadow.camera.position.toArray()).toEqual([0, 0, 0])
+        expect(mesh.material.color).toBeInstanceOf(THREE.Color)
+        expect(mesh.material.color.getHex()).toBe(0xFFFFFF)
+      })
+
+      it('still assigns `null` to other properties', () => {
+        // Setup
+        const material = nodeOps.createElement('MeshStandardMaterial')!
+        const texture = new THREE.Texture()
+        nodeOps.patchProp(material, 'map', null, texture)
+
+        // Test
+        nodeOps.patchProp(material, 'map', texture, null)
+
+        // Assert
+        expect(material.map).toBeNull()
+      })
+
+      it('resets a field whose default is not a math object, such as a `null` background', () => {
+        // Setup
+        const scene = nodeOps.createElement('Scene')!
+        const color = new THREE.Color('red')
+        nodeOps.patchProp(scene, 'background', null, color)
+
+        // Test
+        nodeOps.patchProp(scene, 'background', color, null)
+
+        // Assert
+        expect(scene.background).toBeNull()
+      })
+
+      it('ignores a nullish prop named after an `Object.prototype` key', () => {
+        // Setup
+        const node = nodeOps.createElement('Mesh')!
+        nodeOps.patchProp(node, 'position', null, [1, 2, 3])
+
+        // Test
+        const patch = () => nodeOps.patchProp(node, 'to-string', null, undefined)
+
+        // Assert
+        expect(patch).not.toThrow()
+      })
+
+      it('resets a class that needs `args` to the defaults of the catalogue class it extends', () => {
+        // Setup
+        class Labelled extends THREE.Mesh {
+          constructor(options: { label: string }) {
+            super()
+            this.name = options.label
+          }
+        }
+        extend({ Labelled })
+        const node = nodeOps.createElement('Labelled', undefined, undefined, { args: [{ label: 'a' }] })!
+        nodeOps.patchProp(node, 'position', null, [4, 5, 6])
+
+        // Test
+        nodeOps.patchProp(node, 'position', [4, 5, 6], null)
+
+        // Assert
+        expect(node.position.toArray()).toEqual([0, 0, 0])
+      })
+
+      it('builds each class once to read its defaults', () => {
+        // Setup
+        const constructed = vi.fn()
+        class Counted extends THREE.Mesh {
+          constructor() {
+            super()
+            constructed()
+          }
+        }
+        extend({ Counted })
+        const first = nodeOps.createElement('Counted')!
+        const second = nodeOps.createElement('Counted')!
+        nodeOps.patchProp(first, 'position', null, [1, 2, 3])
+        nodeOps.patchProp(second, 'position', null, [1, 2, 3])
+
+        // Test
+        nodeOps.patchProp(first, 'position', [1, 2, 3], null)
+        nodeOps.patchProp(second, 'position', [1, 2, 3], null)
+
+        // Assert
+        expect(constructed).toHaveBeenCalledTimes(3)
+        expect(second.position.toArray()).toEqual([0, 0, 0])
+      })
+
+      it('assigns a clone of the default instead of writing into the user\'s object of an assigned prop', () => {
+        // Setup
+        class Target {
+          target = new THREE.Vector3()
+          constructor(target?: THREE.Vector3) {
+            if (target) { this.target = target }
+          }
+        }
+        extend({ AssignedTarget: { object: Target, assign: ['target'] } })
+        const pointA = new THREE.Vector3(1, 0, 0)
+        const pointB = new THREE.Vector3(0, 5, 0)
+        const node = nodeOps.createElement('AssignedTarget', undefined, undefined, { args: [pointA] })!
+        nodeOps.patchProp(node, 'target', null, pointB)
+
+        // Test
+        nodeOps.patchProp(node, 'target', pointB, null)
+
+        // Assert
+        expect(node.target).not.toBe(pointA)
+        expect(node.target).not.toBe(pointB)
+        expect(node.target.toArray()).toEqual([0, 0, 0])
+        expect(pointA.toArray()).toEqual([1, 0, 0])
+        expect(pointB.toArray()).toEqual([0, 5, 0])
+      })
+
+      it('recomputes the projection of a camera whose prop it reset', () => {
+        // Setup
+        const camera = nodeOps.createElement('PerspectiveCamera')!
+        const light = nodeOps.createElement('DirectionalLight')!
+        const expected = new THREE.PerspectiveCamera().projectionMatrix.elements[5]
+        nodeOps.patchProp(camera, 'fov', null, 80)
+        nodeOps.patchProp(light, 'shadow-camera-far', null, 80)
+
+        // Test
+        nodeOps.patchProp(camera, 'fov', 80, null)
+        nodeOps.patchProp(light, 'shadow-camera-far', 80, null)
+
+        // Assert
+        expect(camera.projectionMatrix.elements[5]).toBeCloseTo(expected)
+        expect(-2 / light.shadow.camera.projectionMatrix.elements[10]).toBeCloseTo(2000 - light.shadow.camera.near)
+      })
+
+      it('resets to the class default after an `attach` prop rebuilt the instance', () => {
+        // Setup
+        const material = nodeOps.createElement('MeshBasicMaterial')!
+        nodeOps.patchProp(material, 'color', null, 'red')
+        nodeOps.patchProp(material, 'attach', null, 'material')
+
+        // Test
+        nodeOps.patchProp(material, 'color', 'red', null)
+
+        // Assert
+        expect(material.color.getHex()).toBe(0xFFFFFF)
+      })
+
+      it('assigns `null` when the field holds the user\'s object', () => {
+        // Setup
+        const scene = nodeOps.createElement('Scene')!
+        const texture = new THREE.Texture()
+        const color = new THREE.Color('red')
+        nodeOps.patchProp(scene, 'background', null, texture)
+        nodeOps.patchProp(scene, 'background', texture, color)
+
+        // Test
+        nodeOps.patchProp(scene, 'background', color, null)
+
+        // Assert
+        expect(scene.background).toBeNull()
+        expect(color.getHex()).toBe(0xFF0000)
+      })
+    })
+
+    describe('when a prop starts out nullish', () => {
+      it('keeps the object\'s own value', () => {
+        // Setup
+        const group = new THREE.Group()
+        group.position.set(1, 2, 3)
+        const primitive = nodeOps.createElement('primitive', undefined, undefined, { object: group })!
+        const camera = nodeOps.createElement('PerspectiveCamera', undefined, undefined, {})!
+
+        // Test
+        nodeOps.patchProp(primitive, 'position', null, undefined)
+        nodeOps.patchProp(camera, 'position', null, undefined)
+
+        // Assert
+        expect(group.position.toArray()).toEqual([1, 2, 3])
+        expect(camera.position.toArray()).toEqual([3, 3, 3])
+      })
     })
 
     describe('node materials', () => {
