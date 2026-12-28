@@ -6,20 +6,29 @@ definePageMeta({
 const route = useRoute()
 const { toc } = useAppConfig()
 
-const { data: page } = await useAsyncData(route.path, () => queryCollection('docs').path(route.path).first())
+// Strip trailing slashes so `/foo/` (as indexed by search engines) resolves to the `/foo` content page
+const path = route.path.replace(/\/+$/, '') || '/'
+
+const { data: page } = await useAsyncData(path, () => queryCollection('docs').path(path).first())
 
 if (!page.value) {
   throw createError({ statusCode: 404, statusMessage: 'Page not found' })
 }
 
-const { data: surround } = await useAsyncData(`${route.path}-surround`, () => {
-  return queryCollectionItemSurroundings('docs', route.path, {
+const { data: surround } = await useAsyncData(`${path}-surround`, () => {
+  return queryCollectionItemSurroundings('docs', path, {
     fields: ['description'],
   })
 })
 
 const title = page.value.seo?.title || page.value.title
 const description = page.value.seo?.description || page.value.description
+
+const { public: { siteUrl } } = useRuntimeConfig()
+
+useHead({
+  link: [{ rel: 'canonical', href: `${siteUrl}${path}` }],
+})
 
 useSeoMeta({
   title,
