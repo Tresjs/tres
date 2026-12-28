@@ -328,7 +328,7 @@ const body = computed<Mesh | null>(
 Alternatively, **wrap a `<TresMesh>` around an extracted sub-mesh**. Reach
 for this when you need to target one named sub-mesh of a larger model (and
 keep its material): use
-[`useGraph`](https://docs.tresjs.org/api/composables.html#usegraph) to
+[`useGraph`](https://docs.tresjs.org/api/composables/use-graph) to
 pull the sub-mesh, then build a regular `<TresMesh>` around its
 `:geometry`:
 
