@@ -140,6 +140,7 @@ catalog:
   tweakpane: ^4.0.5
   unocss-preset-scrollbar: ^4.0.0
   unplugin-vue-components: ^32.1.0
+  vibegarden: ^0.6.15
   vite-plugin-css-injected-by-js: ^5.0.2
   vite-plugin-inspect: ^12.0.2
   vite-svg-loader: ^5.1.3
