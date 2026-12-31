@@ -35,6 +35,12 @@ Start the development server on http://localhost:3000
 npm run dev
 ```
 
+To see what your change did to the lab's pages, leave the server running and start [Vibegarden](https://github.com/lunox-work/vibegarden) beside it. It draws the lab's pages as a tree and shows what each commit changed on them:
+
+```bash
+npm run garden
+```
+
 ## Production
 
 Build the application for production:

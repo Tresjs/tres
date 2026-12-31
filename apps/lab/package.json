@@ -8,7 +8,8 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "lint": "eslint .",
-    "test:embeds": "node scripts/check-embeds.mjs"
+    "test:embeds": "node scripts/check-embeds.mjs",
+    "garden": "vibegarden --no-init"
   },
   "dependencies": {
     "@nuxt/eslint": "catalog:",
@@ -48,6 +49,7 @@
     "nuxt-svgo": "catalog:",
     "playwright": "catalog:",
     "postprocessing": "catalog:",
+    "vibegarden": "catalog:",
     "vite-svg-loader": "catalog:"
   }
 }
